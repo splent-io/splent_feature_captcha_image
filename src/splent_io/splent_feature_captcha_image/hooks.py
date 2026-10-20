@@ -1,27 +1,30 @@
+"""Template hooks for splent_feature_captcha_image.
+
+- signup.form_fields: the widget on the sign-up page, whose answer the
+  signup-submitting check in signals.py reads. The contact, comment and
+  careers forms draw it themselves through captcha_widget().
+- layout.scripts: the script behind the widget's "New image" button.
 """
-Template hooks for splent_feature_captcha_image.
 
-Register hooks here to inject HTML into the product's layout slots.
-Only register layout.scripts if this feature has compiled frontend assets.
+from flask import url_for
 
-Examples:
+from splent_framework.hooks.template_hooks import register_template_hook
+from splent_io.splent_feature_captcha_image.services import ImageCaptchaService
 
-    from splent_framework.hooks.template_hooks import register_template_hook
-    from flask import render_template, url_for
 
-    # Inject a sidebar fragment
-    def my_sidebar():
-        return render_template("hooks/sidebar_items.html")
+def signup_captcha():
+    # This feature's own widget, not whichever CaptchaService is
+    # registered: the check on signup-submitting is this feature's too, and
+    # the two must agree on what was drawn.
+    return ImageCaptchaService().widget()
 
-    register_template_hook("layout.authenticated_sidebar", my_sidebar)
 
-    # Inject the compiled JS bundle (only if assets/dist/ exists)
-    def captcha_image_scripts():
-        return (
-            '<script src="'
-            + url_for("captcha_image.assets", subfolder="dist", filename="splent_feature_captcha_image.bundle.js")
-            + '"></script>'
-        )
+def captcha_image_scripts():
+    src = url_for("captcha_image.assets", subfolder="js", filename="captcha_image.js")
+    return f'<script src="{src}" defer></script>'
 
-    register_template_hook("layout.scripts", captcha_image_scripts)
-"""
+
+# Late in the slot, so the check sits last, right above the button, after
+# any field another feature adds.
+register_template_hook("signup.form_fields", signup_captcha, order=900)
+register_template_hook("layout.scripts", captcha_image_scripts)

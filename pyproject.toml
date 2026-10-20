@@ -13,7 +13,8 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
-
+    # Draws the distorted image (and brings Pillow, which encodes the PNG).
+    "captcha==0.7.1",
 ]
 
 [tool.setuptools]
@@ -27,37 +28,41 @@ exclude = ["*.tests", "*.tests.*"]
 [tool.splent]
 cli_version = "1.35.0"
 
-# ── Feature Contract ──────────────────────────────────────────────────────────
-# Declares what this feature provides to and requires from the product.
-# Used by `splent feature:check` and `splent product:derive` for validation.
+# ── Feature Contract (auto-generated) ────────────────────────────────────────
+# Do not edit manually — re-run `splent feature:contract --write` to refresh.
+# Preserved across refreshes: description, category, tags, env,
+# requires.features_manual (dependencies invisible to static analysis)
+# and provides.routes_manual (routes built from configuration at
+# registration time, which have no literal path to find in source).
 [tool.splent.contract]
-description = "captcha_image feature"
+description = "An image captcha the product draws itself, with no keys and no third party, for the sign-up, contact, comment and careers forms"
+archetype = "light"
+category = "security"
+tags = ["captcha", "anti-spam", "forms"]
 
 [tool.splent.contract.provides]
-# Routes exposed by this feature
-routes = ["/captcha_image"]
-# Blueprint names registered into Flask
+routes     = ["/captcha/generate"]
 blueprints = ["captcha_image_bp"]
-# SQLAlchemy models introduced by this feature
-models = []
-# CLI commands added by this feature
-commands = []
+models     = []
+commands   = []
+hooks      = ["layout.scripts", "signup.form_fields"]
+services   = ["CaptchaService"]
+signals    = []
+translations = ["es"]
+docker     = []
 
 [tool.splent.contract.requires]
-# Other SPLENT features this feature depends on (e.g. ["auth", "mail"])
 features = []
-# Environment variables this feature expects to be set
-env_vars = []
+features_optional = ["careers", "comments", "contact", "signup"]
+env_vars = ["CAPTCHA_IMAGE_MAX_AGE"]
+signals  = ["careers-submitting", "comment-submitting", "contact-submitting", "signup-submitting"]
 
-# ── Extension points ──────────────────────────────────────────────────────────
-# Declares what other features can override or extend via refinement.
-# See: splent feature:xray
 [tool.splent.contract.extensible]
-services = []
-templates = []
-models = []
-hooks = []
-routes = false
+services  = ["CaptchaService"]
+templates = ["captcha_image/widget.html"]
+models    = []
+hooks     = ["layout.scripts", "signup.form_fields"]
+routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 # What this feature reads from the environment, and what it falls back to.
@@ -74,4 +79,9 @@ routes = false
 # becomes a comma separated string. Keys ending in _HOST_PORT get the
 # product's port offset, so two products can run at once.
 [tool.splent.config]
-# CAPTCHA_IMAGE_EXAMPLE = "value"
+# How long, in seconds, an image can be answered after it was drawn. A form
+# left open longer is refused once and comes back with a new image. It also
+# bounds how long a solved image can be replayed by a client that resends an
+# old session cookie. A value that is not a positive whole number falls back
+# to 1800.
+CAPTCHA_IMAGE_MAX_AGE = 1800

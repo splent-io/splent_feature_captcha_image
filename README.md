@@ -2,11 +2,146 @@
 
 The `captcha_image` feature of a [SPLENT](https://splent.io) product line.
 
-A SPLENT feature is a Python package that a product composes with others:
-its models, routes, services, templates and hooks are registered when the
+An image captcha the product draws itself. The visitor sees a few distorted
+characters and types them back. It needs no keys, no account with anybody and
+no request to a third party, so it works offline, behind a firewall and in
+development without any setup.
+
+It is one of the three providers of `CaptchaService`, next to
+`splent_feature_recaptcha` (Google reCAPTCHA) and `splent_feature_cloudflare`
+(Turnstile). A product installs one of them. They answer the same calls, so a
+form that asks for a captcha works with whichever is installed.
+
+A SPLENT feature is a Python package that a product composes with others.
+Its models, routes, services, templates and hooks are registered when the
 product starts. What this feature provides and requires is listed in the
 `[tool.splent.contract]` section of `pyproject.toml`, which
 `splent feature:contract --write` keeps in sync with the source.
+
+## The forms it protects
+
+It protects every form below that the product installs, and none of them is
+required.
+
+| Form | Where the widget is drawn | The check |
+|---|---|---|
+| Sign-up (`signup`) | This feature fills the `signup.form_fields` slot | `signup-submitting` |
+| Contact (`contact`) | The form calls `captcha_widget()` | `contact-submitting` |
+| Comments (`comments`) | The form calls `captcha_widget()` | `comment-submitting` |
+| Careers (`careers`) | The form calls `captcha_widget()` | `careers-submitting` |
+
+A check returns `False` unless the posted answer matches the image drawn for
+the visitor's session, and the form then refuses the submission. A form whose
+feature is not installed never sends its signal, and its check never runs.
+
+## How an answer is checked
+
+1. The widget comes with its first image, embedded in the page as a PNG. The
+   session keeps an HMAC of the text, keyed with `SECRET_KEY`, and the time
+   it was drawn. The text itself is never stored.
+2. The visitor types the characters in the box, in capitals or not.
+3. On submit, the check takes the stored answer out of the session and
+   compares it with what was typed.
+
+| Case | Result |
+|---|---|
+| The right characters, in any case and with spaces around them | Accepted |
+| Wrong characters, an empty box, or no image drawn for this session | Refused |
+| The same answer a second time | Refused, an image is answered once |
+| A second guess after a wrong one | Refused, the wrong guess spent the image |
+| An image older than `CAPTCHA_IMAGE_MAX_AGE` | Refused |
+
+A refused form comes back with a new image. The "New image" button asks
+`/captcha/generate` for another one, and the image it replaces can no longer
+be answered.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CAPTCHA_IMAGE_MAX_AGE` | `1800` | Seconds an image can be answered after it was drawn. A value that is not a positive whole number falls back to the default |
+
+```toml
+[tool.splent.config]
+CAPTCHA_IMAGE_MAX_AGE = 600
+```
+
+## Draw it on a form of your own
+
+A template calls the two helpers every captcha provider gives it, and a check
+listens to the form's submitting signal.
+
+```html
+<form method="post">
+  ...
+  {% if captcha_widget is defined %}
+    {{ captcha_script() }}
+    {{ captcha_widget() }}
+  {% endif %}
+  <button type="submit">Send</button>
+</form>
+```
+
+`captcha_script()` returns nothing with this provider, because the layout's
+`layout.scripts` slot already loads `assets/js/captcha_image.js`. The call is
+still worth keeping, since recaptcha and cloudflare need it.
+
+The widget posts its answer as `captcha`. A route that checks it itself goes
+through the service locator, so it keeps working with the other providers.
+
+```python
+from flask import request
+from splent_framework.services.service_locator import service_proxy
+
+captcha = service_proxy("CaptchaService")
+
+if not captcha.verify(request.form.get("captcha"), request.remote_addr):
+    ...
+```
+
+## The endpoint
+
+| Route | Answer |
+|---|---|
+| `GET /captcha/generate` | A new image as a `data:image/png;base64,...` text, sent with `Cache-Control: no-store` |
+
+Every call replaces the answer the session holds. The widget calls it only
+when the visitor asks for another image, never on page load.
+
+## Accessibility
+
+The widget is a labelled group with a visible label on the box, alternative
+text on the image and a line of help tied to the box with
+`aria-describedby`. The button is announced as controlling the image, and a
+polite live region says when a new image has arrived. It has no inline
+script and no inline event handler, so it works under a strict
+`Content-Security-Policy` once `img-src` allows `data:` images.
+
+An image captcha cannot be solved by someone who cannot see it. A product
+whose visitors include blind people should prefer one of the other
+providers, or offer another way to get an account.
+
+## Change how it looks
+
+The widget is `templates/captcha_image/widget.html`, with Bootstrap class
+names that the admin shell styles natively and the public theme styles
+itself. A product that wants other markup puts its own
+`captcha_image/widget.html` in `src/<product>/templates/`. It keeps the
+`data-captcha-*` attributes, which the script looks for, and posts the answer
+as `captcha`.
+
+## Special cases
+
+- One widget per page. Each widget drawn replaces the answer of the one
+  before it, so with two on a page only the last can be answered.
+- Single use depends on where the sessions live. With server-side sessions
+  (`session_redis`, `session_filesystem`) a spent image is gone. With the
+  default cookie session, a client can resend an old cookie together with an
+  answer it already knows. `CAPTCHA_IMAGE_MAX_AGE` bounds how long that
+  works.
+- The page carries its first image, so a browser that restores it from its
+  back-forward cache would show an image already spent. The script asks for a
+  new one when that happens.
 
 ## Use it in a product
 

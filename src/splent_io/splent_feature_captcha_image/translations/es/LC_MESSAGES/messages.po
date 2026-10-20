@@ -1,0 +1,52 @@
+# Spanish translations for splent_feature_captcha_image.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as splent_feature_captcha_image.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: splent_feature_captcha_image\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-10-20 23:34+0200\n"
+"PO-Revision-Date: 2026-10-20 23:34+0200\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:14
+msgid "A new image is ready."
+msgstr "Ya tienes una imagen nueva."
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:15
+msgid "Could not load a new image. Please try again."
+msgstr "No se ha podido cargar otra imagen. Inténtalo de nuevo."
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:16
+msgid "Security check"
+msgstr "Comprobación de seguridad"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:23
+msgid "Image with the characters to type"
+msgstr "Imagen con los caracteres que hay que escribir"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:29
+msgid "New image"
+msgstr "Otra imagen"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:31
+msgid "Characters in the image"
+msgstr "Caracteres de la imagen"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:44
+msgid ""
+"Capital or small letters, either works. If the image is hard to read, ask"
+" for a new one."
+msgstr ""
+"Da igual escribirlos en mayúsculas o en minúsculas. Si no consigues leer "
+"la imagen, pide otra."
+
