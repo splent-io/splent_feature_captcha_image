@@ -1,10 +1,11 @@
+from jinja2 import pass_context
 from markupsafe import Markup
 from splent_framework.blueprints.base_blueprint import create_blueprint
 from splent_framework.services.service_locator import register_service, service_proxy
 
 from splent_io.splent_feature_captcha_image.services import (
     ImageCaptchaService,
-    wanted_on_this_page,
+    wanted_here,
 )
 
 captcha_image_bp = create_blueprint(__name__)
@@ -25,10 +26,13 @@ def inject_context_vars(app):
     # Generic captcha helpers so templates work with any provider:
     #   {{ captcha_script() }}  (once on the page)
     #   {{ captcha_widget() }}  (inside the form)
-    def captcha_widget():
-        # Nothing on the page of a form the product left out of
-        # CAPTCHA_IMAGE_FORMS: its answer would never be checked.
-        if not wanted_on_this_page():
+    @pass_context
+    def captcha_widget(context=None):
+        # Nothing for a form the product left out of CAPTCHA_IMAGE_FORMS:
+        # its answer would never be checked. Jinja passes the context of the
+        # template that calls this, whose name tells the comment thread
+        # apart from the page it is drawn on.
+        if not wanted_here(getattr(context, "name", None)):
             return Markup("")
         return service_proxy("CaptchaService").widget()
 

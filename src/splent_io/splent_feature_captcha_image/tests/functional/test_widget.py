@@ -8,10 +8,12 @@ so the image captcha has to answer the same calls.
 import re
 
 import pytest
+from flask import session
+from jinja2 import DictLoader
 
 from splent_framework.hooks.template_hooks import get_template_hooks
 from splent_framework.services.service_locator import get_service_class
-from splent_io.splent_feature_captcha_image import inject_context_vars
+from splent_io.splent_feature_captcha_image import inject_context_vars, throttle
 from splent_io.splent_feature_captcha_image.hooks import captcha_image_scripts
 from splent_io.splent_feature_captcha_image.services import (
     DATA_URI_PREFIX,
@@ -39,9 +41,68 @@ def test_templates_get_the_generic_captcha_helpers(test_app):
         assert str(helpers["captcha_script"]()) == ""
 
 
-def test_the_first_image_comes_with_the_page(widget):
-    """No script and no second request needed to see it."""
-    assert f'src="{DATA_URI_PREFIX}' in widget
+def test_the_widget_comes_without_an_image(widget):
+    """The script fetches the first one when the visitor focuses the box."""
+    image = re.search(r"<img[^>]*>", widget, re.S).group(0)
+
+    assert DATA_URI_PREFIX not in widget
+    assert "src=" not in image
+    assert re.search(r"\shidden\b", image)
+    assert "data-captcha-url=" in widget
+    assert "data-captcha-answer" in widget
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """Every read and write of the budget, which lives in the database."""
+    calls = []
+    monkeypatch.setattr(throttle, "retry_after", lambda: calls.append("read") or 0)
+    monkeypatch.setattr(throttle, "record", lambda: calls.append("write"))
+    return calls
+
+
+def test_drawing_the_widget_reads_and_writes_nothing(test_client, counted):
+    with test_client.application.test_request_context():
+        ImageCaptchaService().widget()
+
+        assert SESSION_KEY not in session
+    assert counted == []
+
+
+def test_a_page_view_spends_no_budget(test_client, test_app, counted):
+    if "signup" not in test_app.blueprints:
+        pytest.skip("the product has no sign-up page to draw the widget on")
+
+    html = test_client.get("/signup/").get_data(as_text=True)
+
+    assert "data-captcha-widget" in html
+    assert counted == []
+    with test_client.session_transaction() as stored:
+        assert SESSION_KEY not in stored
+
+
+def test_page_views_leave_the_whole_budget_to_the_form(
+    test_client, test_app, monkeypatch
+):
+    """A crawler that views the page again and again spends nothing."""
+    if "signup" not in test_app.blueprints:
+        pytest.skip("the product has no sign-up page to draw the widget on")
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_MAX_IMAGES", 1)
+
+    for _ in range(3):
+        assert test_client.get("/signup/").status_code == 200
+
+    assert test_client.get("/captcha/generate").status_code == 200
+
+
+def test_the_script_fetches_the_first_image_when_the_box_is_focused(test_client):
+    with test_client.application.test_request_context():
+        src = re.search(r'src="([^"]+)"', captcha_image_scripts()).group(1)
+
+    script = test_client.get(src).get_data(as_text=True)
+
+    assert 'addEventListener("focus"' in script
+    assert "data-captcha-url" in script
 
 
 def test_the_box_has_a_label(widget):
@@ -123,37 +184,21 @@ def _spend_the_budget(test_client, test_app, monkeypatch):
     test_client.get("/captcha/generate")
 
 
-def test_past_the_budget_the_widget_comes_without_an_image(
-    test_client, test_app, monkeypatch
-):
-    _spend_the_budget(test_client, test_app, monkeypatch)
-
-    # The address the test client sends from.
-    with test_app.test_request_context(environ_base={"REMOTE_ADDR": "127.0.0.1"}):
-        html = str(ImageCaptchaService().widget())
-
-    image = re.search(r"<img[^>]*>", html, re.S).group(0)
-    assert "src=" not in image
-    assert re.search(r"\shidden\b", image)
-    assert "Too many images" in html
-
-
 def test_past_the_budget_the_page_still_renders(test_client, test_app, monkeypatch):
     """A comment form under a post must not take the post down with it."""
     if "signup" not in test_app.blueprints:
         pytest.skip("the product has no sign-up page to draw the widget on")
     _spend_the_budget(test_client, test_app, monkeypatch)
-    with test_client.session_transaction() as session:
-        before = session.get(SESSION_KEY)
+    with test_client.session_transaction() as stored:
+        before = stored.get(SESSION_KEY)
 
     response = test_client.get("/signup/")
 
     assert response.status_code == 200
-    html = response.get_data(as_text=True)
-    assert "data-captcha-widget" in html
-    assert "Too many images" in html
-    with test_client.session_transaction() as session:
-        assert session.get(SESSION_KEY) == before
+    assert "data-captcha-widget" in response.get_data(as_text=True)
+    assert test_client.get("/captcha/generate").status_code == 429
+    with test_client.session_transaction() as stored:
+        assert stored.get(SESSION_KEY) == before
 
 
 def test_the_script_knows_what_to_say_on_a_429(widget):
@@ -182,3 +227,34 @@ def test_the_helper_draws_the_widget_where_the_form_is_checked(test_app):
         helpers = inject_context_vars(test_app)
 
         assert "data-captcha-widget" in str(helpers["captcha_widget"]())
+
+
+# ── The comment thread, drawn on other features' pages ──────────────────────
+
+
+def _render(test_app, template, path="/"):
+    """``template`` drawing the widget as a feature's own template does."""
+    env = test_app.jinja_env.overlay(
+        loader=DictLoader({template: "{{ captcha_widget() }}"})
+    )
+    with test_app.test_request_context(path):
+        helpers = inject_context_vars(test_app)
+        return env.get_template(template).render(**helpers)
+
+
+def test_a_comment_thread_left_out_draws_nothing(test_app, monkeypatch, counted):
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["signup"])
+
+    assert _render(test_app, "comments/thread.html").strip() == ""
+
+
+def test_a_comment_thread_that_is_checked_draws_the_widget(test_app, monkeypatch):
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["comment"])
+
+    assert "data-captcha-widget" in _render(test_app, "comments/thread.html")
+
+
+def test_a_form_of_the_products_own_draws_the_widget(test_app, monkeypatch):
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["signup"])
+
+    assert "data-captcha-widget" in _render(test_app, "home/index.html")

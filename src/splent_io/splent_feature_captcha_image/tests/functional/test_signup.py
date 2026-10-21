@@ -79,6 +79,14 @@ def _account(test_client, email=EMAIL):
         return db.session.query(User).filter_by(email=email).first()
 
 
+def _open_the_form(test_client):
+    """View the sign-up page and focus the answer box, which is when the
+    widget's script fetches the first image."""
+    html = test_client.get("/signup/").get_data(as_text=True)
+    assert test_client.get("/captcha/generate").status_code == 200
+    return html
+
+
 def _end_of_the_form(html):
     """Where the sign-up form closes. The shell may hold forms of its own
     (a search box), so it is the first closing tag after the button."""
@@ -101,7 +109,7 @@ def test_the_widget_is_inside_the_form_above_the_button(test_client):
 
 
 def test_the_right_answer_opens_the_account(test_client):
-    test_client.get("/signup/")
+    _open_the_form(test_client)
 
     response = test_client.post("/signup/", data={**FORM, FIELD_NAME: ANSWER})
 
@@ -110,7 +118,7 @@ def test_the_right_answer_opens_the_account(test_client):
 
 
 def test_the_answer_can_be_typed_in_small_letters(test_client):
-    test_client.get("/signup/")
+    _open_the_form(test_client)
 
     test_client.post("/signup/", data={**FORM, FIELD_NAME: ANSWER.lower()})
 
@@ -118,7 +126,7 @@ def test_the_answer_can_be_typed_in_small_letters(test_client):
 
 
 def test_a_wrong_answer_is_refused(test_client):
-    test_client.get("/signup/")
+    _open_the_form(test_client)
 
     response = test_client.post("/signup/", data={**FORM, FIELD_NAME: "ABCDEF"})
 
@@ -126,8 +134,8 @@ def test_a_wrong_answer_is_refused(test_client):
     assert _account(test_client) is None
 
 
-def test_a_refused_sign_up_comes_back_with_a_new_image(test_client):
-    test_client.get("/signup/")
+def test_a_refused_sign_up_comes_back_with_the_widget(test_client):
+    _open_the_form(test_client)
 
     html = test_client.post("/signup/", data={**FORM, FIELD_NAME: "ABCDEF"}).get_data(
         as_text=True
@@ -138,16 +146,28 @@ def test_a_refused_sign_up_comes_back_with_a_new_image(test_client):
 
 
 def test_the_new_image_after_a_refusal_can_be_answered(test_client):
-    test_client.get("/signup/")
+    _open_the_form(test_client)
     test_client.post("/signup/", data={**FORM, FIELD_NAME: "ABCDEF"})
+    # The page that comes back has no image until the box is focused.
+    test_client.get("/captcha/generate")
 
     test_client.post("/signup/", data={**FORM, FIELD_NAME: ANSWER})
 
     assert _account(test_client) is not None
 
 
-def test_without_the_answer_the_sign_up_is_refused(test_client):
+def test_viewing_the_page_alone_leaves_nothing_to_answer(test_client):
+    """The first image comes when the box is focused, not with the page."""
     test_client.get("/signup/")
+
+    response = test_client.post("/signup/", data={**FORM, FIELD_NAME: ANSWER})
+
+    assert response.status_code == 200
+    assert _account(test_client) is None
+
+
+def test_without_the_answer_the_sign_up_is_refused(test_client):
+    _open_the_form(test_client)
 
     response = test_client.post("/signup/", data=FORM)
 
@@ -164,7 +184,7 @@ def test_without_an_image_nothing_is_accepted(test_client):
 
 
 def test_an_answer_works_once(test_client):
-    test_client.get("/signup/")
+    _open_the_form(test_client)
     test_client.post("/signup/", data={**FORM, FIELD_NAME: ANSWER})
     test_client.get("/logout")
 
@@ -191,7 +211,7 @@ def test_a_new_image_from_the_button_replaces_the_one_on_the_page(
         "generate_captcha_text",
         lambda self, length=TEXT_LENGTH: next(texts),
     )
-    test_client.get("/signup/")
+    _open_the_form(test_client)
     test_client.get("/captcha/generate")
 
     response = test_client.post("/signup/", data={**FORM, FIELD_NAME: "AAAAAA"})
@@ -208,7 +228,7 @@ def test_the_image_from_the_button_is_the_one_answered(test_client, monkeypatch)
         "generate_captcha_text",
         lambda self, length=TEXT_LENGTH: next(texts),
     )
-    test_client.get("/signup/")
+    _open_the_form(test_client)
     test_client.get("/captcha/generate")
 
     test_client.post("/signup/", data={**FORM, FIELD_NAME: "BBBBBB"})

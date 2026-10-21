@@ -87,12 +87,12 @@ routes    = true
 CAPTCHA_IMAGE_MAX_AGE = 600
 # The forms whose submissions are checked, by the name of their signal:
 # signup, contact, comment and careers. A form left out goes through without
-# an answer, and the sign-up, contact and careers pages then draw no widget.
+# an answer, and its widget is not drawn, the comment thread's included.
 # Blank means all four.
 CAPTCHA_IMAGE_FORMS = ["signup", "contact", "comment", "careers"]
 # How many images one address can have drawn in CAPTCHA_IMAGE_WINDOW_SECONDS,
-# counting the widget's first image and every "New image". Past it the
-# widget comes without an image and /captcha/generate answers 429. It is far
+# counting the widget's first image and every "New image". Past it
+# /captcha/generate answers 429 and the widget says why. It is far
 # above what a classroom or an office behind one address needs, because a
 # spent budget refuses everyone behind it. 0 turns it off. Needs
 # splent_feature_auth 1.19.0 or later, which keeps the count.

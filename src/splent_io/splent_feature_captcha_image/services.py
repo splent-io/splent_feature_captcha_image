@@ -30,11 +30,20 @@ DATA_URI_PREFIX = "data:image/png;base64,"
 KNOWN_FORMS = ("signup", "contact", "comment", "careers")
 DEFAULT_FORMS = KNOWN_FORMS
 
-# The forms that have a page of their own, by the blueprint that serves it.
-# On those pages the widget is drawn only when the form is checked. The
-# comment thread is not here: it is drawn on other features' pages (a post,
-# a project), where a product's own form may draw the widget too, so there
-# the widget is always drawn.
+# The forms that draw the widget with captcha_widget(), by the folder of the
+# template that calls it. The comment thread is comments/thread.html, drawn
+# on other features' pages (a post, a project), so only its template tells
+# it apart from a form of the product's own on the same page.
+FORM_TEMPLATES = {
+    "signup": "signup",
+    "contact": "contact",
+    "careers": "careers",
+    "comments": "comment",
+}
+
+# The forms that have a page of their own, by the blueprint that serves it,
+# for a widget drawn from a template not named above (a product's override
+# under another name, a macro).
 FORM_PAGES = {"signup": "signup", "contact": "contact", "careers": "careers"}
 
 
@@ -52,11 +61,24 @@ def is_protected(form: str) -> bool:
     return form in protected_forms()
 
 
-def wanted_on_this_page() -> bool:
-    """False on the page of a form the product left out of
-    CAPTCHA_IMAGE_FORMS, where an answer would never be checked. True
-    anywhere else."""
-    form = FORM_PAGES.get(request.blueprint or "")
+def form_drawn_for(template: str | None = None) -> str | None:
+    """The form a widget is drawn for, or None for one this feature does
+    not know (a form of the product's own).
+
+    Asked of the template that draws it first, then of the page.
+    """
+    form = FORM_TEMPLATES.get((template or "").partition("/")[0])
+    return form or FORM_PAGES.get(request.blueprint or "")
+
+
+def wanted_here(template: str | None = None) -> bool:
+    """False for a form the product left out of CAPTCHA_IMAGE_FORMS, whose
+    answer would never be checked. True for any other, a form of the
+    product's own included.
+
+    ``template`` is the name of the template that draws the widget.
+    """
+    form = form_drawn_for(template)
     return form is None or is_protected(form)
 
 
@@ -113,23 +135,23 @@ class ImageCaptchaService:
         return self.generate_captcha(), 0
 
     def widget(self):
-        """The image, the box to type its characters in and a button that
-        asks for another image.
+        """The box to type the characters in, the place of their image and
+        a button that asks for another image.
 
-        The first image comes with the page, so the widget works without
-        JavaScript and costs no request of its own. The script the layout
-        loads only powers the button. One widget per page: each one drawn
-        replaces the answer of the one before it.
+        It comes without an image. Drawing one costs a read and a write in
+        the product's database (the address's budget) and a write to the
+        session, and a page with a form is viewed far more often than the
+        form is filled in, by crawlers too. So the script the layout loads
+        (assets/js/captcha_image.js) fetches the first image from
+        /captcha/generate when the visitor focuses the box, and a page view
+        draws nothing and writes nothing.
 
-        Past the address's budget of images the widget comes without one and
-        says why, and the page around it renders as usual: a comment form
-        under a post must not take the post down with it.
+        One widget per page: each image drawn replaces the answer of the one
+        before it.
         """
-        image, _wait = self.draw()
         return Markup(
             render_template(
                 "captcha_image/widget.html",
-                image=image,
                 field_name=FIELD_NAME,
                 length=TEXT_LENGTH,
                 widget_id=f"captcha-image-{secrets.token_hex(4)}",

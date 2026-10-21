@@ -36,10 +36,10 @@ feature is not installed never sends its signal, and its check never runs.
 
 A form left out of `CAPTCHA_IMAGE_FORMS` is not checked. Its check returns
 `None`, which lets the submission through, and it leaves the image drawn for
-another form answerable. The sign-up, contact and careers pages then draw no
-widget either. The comment thread is drawn on other features' pages, where a
-form of the product's own may want the widget, so there the widget is drawn
-whatever the setting says.
+another form answerable. Its widget is not drawn either. The comment thread
+sits on other features' pages (a post, a project), so `captcha_widget()`
+tells it apart by the template that calls it, `comments/thread.html`. A form
+of the product's own draws the widget whatever the setting says.
 
 ```toml
 [tool.splent.config]
@@ -49,8 +49,9 @@ CAPTCHA_IMAGE_FORMS = ["signup"]
 
 ## How an answer is checked
 
-1. The widget comes with its first image, embedded in the page as a PNG. The
-   session keeps an HMAC of the text, keyed with `SECRET_KEY`, and the time
+1. The widget comes without an image. When the visitor selects the box,
+   `assets/js/captcha_image.js` fetches one from `/captcha/generate`. The
+   session keeps an HMAC of its text, keyed with `SECRET_KEY`, and the time
    it was drawn. The text itself is never stored.
 2. The visitor types the characters in the box, in capitals or not.
 3. On submit, the check takes the stored answer out of the session and
@@ -64,7 +65,8 @@ CAPTCHA_IMAGE_FORMS = ["signup"]
 | A second guess after a wrong one | Refused, the wrong guess spent the image |
 | An image older than `CAPTCHA_IMAGE_MAX_AGE` | Refused |
 
-A refused form comes back with a new image. The "New image" button asks
+A refused form comes back with the widget, and a new image arrives when the
+visitor selects the box again. The "New image" button asks
 `/captcha/generate` for another one, and the image it replaces can no longer
 be answered.
 
@@ -83,16 +85,28 @@ CAPTCHA_IMAGE_MAX_AGE = 300
 CAPTCHA_IMAGE_MAX_IMAGES = 100
 ```
 
+## What an image costs
+
+Every image drawn costs some drawing, a write to the visitor's session and
+two statements on the product's database, in auth's throttle table. A
+`SELECT` reads what is left of the address's budget and an `INSERT` counts
+the image. A refused image costs the `SELECT` alone, and without auth's
+throttle (see below) there are no statements at all.
+
+A page view costs none of it. The widget comes without an image and draws
+the first one only when the visitor selects the box, so a crawler, or a
+visitor who reads the page and never fills in the form, spends no budget
+and writes nothing.
+
 ## How many images an address can ask for
 
-Neither the widget nor `/captcha/generate` needs an account, and every image
-costs some drawing and a write to the visitor's session. So each address has
-a budget, `CAPTCHA_IMAGE_MAX_IMAGES` images in `CAPTCHA_IMAGE_WINDOW_SECONDS`.
+`/captcha/generate` needs no account, so each address has a budget,
+`CAPTCHA_IMAGE_MAX_IMAGES` images in `CAPTCHA_IMAGE_WINDOW_SECONDS`.
 
 | Past the budget | What happens |
 |---|---|
 | `GET /captcha/generate` | `429` with `Retry-After` and a short message, and the session is left alone |
-| A page with the widget | The page renders as usual, and the widget comes without an image and says why. Its button can fetch an image once the budget allows it |
+| A page with the widget | The page renders as usual. When the visitor selects the box the widget says why no image comes, and the box or the button can fetch one once the budget allows it |
 
 The budget is counted per address, never per session, because a client that
 drops its cookie gets a new session with every request. The address is
@@ -145,16 +159,21 @@ if not captcha.verify(request.form.get("captcha"), request.remote_addr):
 | `GET /captcha/generate` | A new image as a `data:image/png;base64,...` text, sent with `Cache-Control: no-store`. `429` with `Retry-After` past the address's budget |
 
 Every image it draws replaces the answer the session holds. The widget calls
-it only when the visitor asks for another image, never on page load.
+it when the visitor first selects the box and for every "New image", never
+on page load.
 
 ## Accessibility
 
 The widget is a labelled group with a visible label on the box, alternative
 text on the image and a line of help tied to the box with
-`aria-describedby`. The button is announced as controlling the image, and a
-polite live region says when a new image has arrived. It has no inline
-script and no inline event handler, so it works under a strict
-`Content-Security-Policy` once `img-src` allows `data:` images.
+`aria-describedby`. The image arrives when the box gets the focus, by
+keyboard or by pointer, and a polite live region says so. The button is
+announced as controlling the image. It has no inline script and no inline
+event handler, so it works under a strict `Content-Security-Policy` once
+`img-src` allows `data:` images and `connect-src` allows the product itself.
+
+Without JavaScript there is no image, so the form cannot be answered, and
+the widget says that it needs JavaScript.
 
 An image captcha cannot be solved by someone who cannot see it. A product
 whose visitors include blind people should prefer one of the other
@@ -178,9 +197,9 @@ as `captcha`.
   default cookie session, a client can resend an old cookie together with an
   answer it already knows. `CAPTCHA_IMAGE_MAX_AGE` bounds how long that
   works.
-- The page carries its first image, so a browser that restores it from its
-  back-forward cache would show an image already spent. The script asks for a
-  new one when that happens.
+- A browser that restores a page from its back-forward cache would show an
+  image already spent. The script asks for a new one when that happens, and
+  a widget that had no image yet waits for its box to be selected.
 
 ## Use it in a product
 

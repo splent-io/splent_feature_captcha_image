@@ -11,8 +11,9 @@ def generate_captcha():
 
     Each call draws a new image and forgets the previous answer, so the
     response must never come from a cache: an old image would be one whose
-    answer the session no longer holds. The widget only calls this when the
-    visitor asks for another image, since the first one comes with the page.
+    answer the session no longer holds. The widget comes without an image
+    and calls this for its first one when the visitor focuses the answer
+    box, and again for each "New image", so a page view draws nothing.
 
     It needs no account, so each address has a budget of images per window
     (CAPTCHA_IMAGE_MAX_IMAGES, CAPTCHA_IMAGE_WINDOW_SECONDS). Past it the

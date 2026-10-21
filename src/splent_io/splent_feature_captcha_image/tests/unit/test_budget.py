@@ -16,7 +16,8 @@ from splent_io.splent_feature_captcha_image.services import (
     DATA_URI_PREFIX,
     SESSION_KEY,
     ImageCaptchaService,
-    wanted_on_this_page,
+    form_drawn_for,
+    wanted_here,
 )
 
 
@@ -140,7 +141,7 @@ def test_the_page_of_a_form_left_out_draws_no_widget(app, form):
     app.config["CAPTCHA_IMAGE_FORMS"] = ["comment"]
 
     with app.test_request_context(f"/{form}"):
-        assert wanted_on_this_page() is False
+        assert wanted_here() is False
 
 
 @pytest.mark.parametrize("form", ["signup", "contact", "careers"])
@@ -148,13 +149,52 @@ def test_the_page_of_a_form_that_is_checked_draws_it(app, form):
     app.config["CAPTCHA_IMAGE_FORMS"] = [form]
 
     with app.test_request_context(f"/{form}"):
-        assert wanted_on_this_page() is True
+        assert wanted_here() is True
 
 
 @pytest.mark.parametrize("path", ["/post", "/nowhere"])
-def test_any_other_page_draws_it(app, path):
-    """The comment thread and the product's own forms live there."""
+def test_a_form_of_the_products_own_draws_it_anywhere(app, path):
     app.config["CAPTCHA_IMAGE_FORMS"] = ["signup"]
 
     with app.test_request_context(path):
-        assert wanted_on_this_page() is True
+        assert wanted_here() is True
+        assert wanted_here("home/index.html") is True
+
+
+@pytest.mark.parametrize(
+    "template, form",
+    [
+        ("comments/thread.html", "comment"),
+        ("contact/index.html", "contact"),
+        ("careers/index.html", "careers"),
+        ("signup/index.html", "signup"),
+    ],
+)
+def test_the_template_that_draws_the_widget_names_its_form(app, template, form):
+    with app.test_request_context("/post"):
+        assert form_drawn_for(template) == form
+
+
+def test_a_comment_thread_left_out_draws_no_widget_on_any_page(app):
+    """The thread sits on other features' pages (a post, a project)."""
+    app.config["CAPTCHA_IMAGE_FORMS"] = ["signup", "contact", "careers"]
+
+    for path in ("/post", "/nowhere", "/contact"):
+        with app.test_request_context(path):
+            assert wanted_here("comments/thread.html") is False
+
+
+def test_a_comment_thread_that_is_checked_draws_it(app):
+    app.config["CAPTCHA_IMAGE_FORMS"] = ["comment"]
+
+    with app.test_request_context("/post"):
+        assert wanted_here("comments/thread.html") is True
+
+
+def test_the_template_wins_over_the_page(app):
+    """A comment thread on the contact page is still a comment form."""
+    app.config["CAPTCHA_IMAGE_FORMS"] = ["contact"]
+
+    with app.test_request_context("/contact"):
+        assert wanted_here("comments/thread.html") is False
+        assert wanted_here() is True

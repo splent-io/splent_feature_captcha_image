@@ -1,4 +1,5 @@
-"""/captcha/generate hands the widget's button a new image.
+"""/captcha/generate hands the widget its images: the first when the
+visitor focuses the answer box, and a new one for each "New image".
 
 It answers with the image as a PNG data URI, as the monolith's endpoint did,
 and never from a cache: each call replaces the answer the session holds, so

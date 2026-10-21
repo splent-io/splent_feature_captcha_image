@@ -4,7 +4,9 @@
   signup-submitting check in signals.py reads, unless the product left
   signup out of CAPTCHA_IMAGE_FORMS. The contact, comment and careers forms
   draw it themselves through captcha_widget().
-- layout.scripts: the script behind the widget's "New image" button.
+- layout.scripts: the script that fetches the widget's images, the first
+  when the visitor focuses the answer box and another for each press of
+  "New image".
 """
 
 from flask import url_for
