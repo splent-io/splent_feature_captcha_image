@@ -27,16 +27,27 @@
     // cached response would be an image nobody can answer any more.
     fetch(url, { cache: "no-store", credentials: "same-origin" })
       .then(function (response) {
+        if (response.status === 429) {
+          // The address has had its budget of images for now. The image
+          // on the page, if there is one, can still be answered.
+          say(widget, "data-captcha-limited");
+          return null;
+        }
         if (!response.ok) {
           throw new Error("captcha: " + response.status);
         }
         return response.text();
       })
       .then(function (dataUri) {
+        if (dataUri === null) {
+          return;
+        }
         if (dataUri.indexOf(PNG_DATA_URI) !== 0) {
           throw new Error("captcha: not an image");
         }
         image.src = dataUri;
+        // A widget drawn past the budget came without an image.
+        image.hidden = false;
         if (answer) {
           answer.value = "";
         }

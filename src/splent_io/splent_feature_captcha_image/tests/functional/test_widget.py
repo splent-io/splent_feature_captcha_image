@@ -16,6 +16,7 @@ from splent_io.splent_feature_captcha_image.hooks import captcha_image_scripts
 from splent_io.splent_feature_captcha_image.services import (
     DATA_URI_PREFIX,
     FIELD_NAME,
+    SESSION_KEY,
     ImageCaptchaService,
 )
 
@@ -112,3 +113,72 @@ def test_the_script_is_served_from_the_features_assets(test_client):
 
     assert response.status_code == 200
     assert b"data-captcha-widget" in response.data
+
+
+# ── Past the budget of images ───────────────────────────────────────────────
+
+
+def _spend_the_budget(test_client, test_app, monkeypatch):
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_MAX_IMAGES", 1)
+    test_client.get("/captcha/generate")
+
+
+def test_past_the_budget_the_widget_comes_without_an_image(
+    test_client, test_app, monkeypatch
+):
+    _spend_the_budget(test_client, test_app, monkeypatch)
+
+    # The address the test client sends from.
+    with test_app.test_request_context(environ_base={"REMOTE_ADDR": "127.0.0.1"}):
+        html = str(ImageCaptchaService().widget())
+
+    image = re.search(r"<img[^>]*>", html, re.S).group(0)
+    assert "src=" not in image
+    assert re.search(r"\shidden\b", image)
+    assert "Too many images" in html
+
+
+def test_past_the_budget_the_page_still_renders(test_client, test_app, monkeypatch):
+    """A comment form under a post must not take the post down with it."""
+    if "signup" not in test_app.blueprints:
+        pytest.skip("the product has no sign-up page to draw the widget on")
+    _spend_the_budget(test_client, test_app, monkeypatch)
+    with test_client.session_transaction() as session:
+        before = session.get(SESSION_KEY)
+
+    response = test_client.get("/signup/")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "data-captcha-widget" in html
+    assert "Too many images" in html
+    with test_client.session_transaction() as session:
+        assert session.get(SESSION_KEY) == before
+
+
+def test_the_script_knows_what_to_say_on_a_429(widget):
+    assert "data-captcha-limited=" in widget
+
+
+# ── Only where the answer is checked ────────────────────────────────────────
+
+
+def test_the_helper_draws_nothing_on_the_page_of_a_form_left_out(test_app, monkeypatch):
+    if "signup" not in test_app.blueprints:
+        pytest.skip("the product has no sign-up page")
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["contact"])
+
+    with test_app.test_request_context("/signup/"):
+        helpers = inject_context_vars(test_app)
+
+        assert str(helpers["captcha_widget"]()) == ""
+
+
+def test_the_helper_draws_the_widget_where_the_form_is_checked(test_app):
+    if "signup" not in test_app.blueprints:
+        pytest.skip("the product has no sign-up page")
+
+    with test_app.test_request_context("/signup/"):
+        helpers = inject_context_vars(test_app)
+
+        assert "data-captcha-widget" in str(helpers["captcha_widget"]())

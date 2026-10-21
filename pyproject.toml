@@ -53,8 +53,8 @@ docker     = []
 
 [tool.splent.contract.requires]
 features = []
-features_optional = ["careers", "comments", "contact", "signup"]
-env_vars = ["CAPTCHA_IMAGE_MAX_AGE"]
+features_optional = ["auth", "careers", "comments", "contact", "signup"]
+env_vars = ["CAPTCHA_IMAGE_FORMS", "CAPTCHA_IMAGE_MAX_AGE", "CAPTCHA_IMAGE_MAX_IMAGES", "CAPTCHA_IMAGE_WINDOW_SECONDS"]
 signals  = ["careers-submitting", "comment-submitting", "contact-submitting", "signup-submitting"]
 
 [tool.splent.contract.extensible]
@@ -83,5 +83,18 @@ routes    = true
 # left open longer is refused once and comes back with a new image. It also
 # bounds how long a solved image can be replayed by a client that resends an
 # old session cookie. A value that is not a positive whole number falls back
-# to 1800.
-CAPTCHA_IMAGE_MAX_AGE = 1800
+# to 600.
+CAPTCHA_IMAGE_MAX_AGE = 600
+# The forms whose submissions are checked, by the name of their signal:
+# signup, contact, comment and careers. A form left out goes through without
+# an answer, and the sign-up, contact and careers pages then draw no widget.
+# Blank means all four.
+CAPTCHA_IMAGE_FORMS = ["signup", "contact", "comment", "careers"]
+# How many images one address can have drawn in CAPTCHA_IMAGE_WINDOW_SECONDS,
+# counting the widget's first image and every "New image". Past it the
+# widget comes without an image and /captcha/generate answers 429. It is far
+# above what a classroom or an office behind one address needs, because a
+# spent budget refuses everyone behind it. 0 turns it off. Needs
+# splent_feature_auth 1.19.0 or later, which keeps the count.
+CAPTCHA_IMAGE_MAX_IMAGES = 300
+CAPTCHA_IMAGE_WINDOW_SECONDS = 600

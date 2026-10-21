@@ -20,19 +20,32 @@ product starts. What this feature provides and requires is listed in the
 
 ## The forms it protects
 
-It protects every form below that the product installs, and none of them is
-required.
+It protects every form below that the product installs and names in
+`CAPTCHA_IMAGE_FORMS` (all four by default), and none of them is required.
 
-| Form | Where the widget is drawn | The check |
-|---|---|---|
-| Sign-up (`signup`) | This feature fills the `signup.form_fields` slot | `signup-submitting` |
-| Contact (`contact`) | The form calls `captcha_widget()` | `contact-submitting` |
-| Comments (`comments`) | The form calls `captcha_widget()` | `comment-submitting` |
-| Careers (`careers`) | The form calls `captcha_widget()` | `careers-submitting` |
+| Form | Its name in `CAPTCHA_IMAGE_FORMS` | Where the widget is drawn | The check |
+|---|---|---|---|
+| Sign-up (`signup`) | `signup` | This feature fills the `signup.form_fields` slot | `signup-submitting` |
+| Contact (`contact`) | `contact` | The form calls `captcha_widget()` | `contact-submitting` |
+| Comments (`comments`) | `comment` | The form calls `captcha_widget()` | `comment-submitting` |
+| Careers (`careers`) | `careers` | The form calls `captcha_widget()` | `careers-submitting` |
 
 A check returns `False` unless the posted answer matches the image drawn for
 the visitor's session, and the form then refuses the submission. A form whose
 feature is not installed never sends its signal, and its check never runs.
+
+A form left out of `CAPTCHA_IMAGE_FORMS` is not checked. Its check returns
+`None`, which lets the submission through, and it leaves the image drawn for
+another form answerable. The sign-up, contact and careers pages then draw no
+widget either. The comment thread is drawn on other features' pages, where a
+form of the product's own may want the widget, so there the widget is drawn
+whatever the setting says.
+
+```toml
+[tool.splent.config]
+# Only the sign-up asks for an answer.
+CAPTCHA_IMAGE_FORMS = ["signup"]
+```
 
 ## How an answer is checked
 
@@ -59,12 +72,38 @@ be answered.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `CAPTCHA_IMAGE_MAX_AGE` | `1800` | Seconds an image can be answered after it was drawn. A value that is not a positive whole number falls back to the default |
+| `CAPTCHA_IMAGE_MAX_AGE` | `600` | Seconds an image can be answered after it was drawn. A value that is not a positive whole number falls back to the default |
+| `CAPTCHA_IMAGE_FORMS` | `["signup", "contact", "comment", "careers"]` | The forms whose submissions are checked, by the name of their signal. Blank means all four, and a name the feature does not know is logged |
+| `CAPTCHA_IMAGE_MAX_IMAGES` | `300` | Images one address can have drawn per window, counting the widget's first image and every "New image". `0` turns the budget off |
+| `CAPTCHA_IMAGE_WINDOW_SECONDS` | `600` | The window that budget is counted over |
 
 ```toml
 [tool.splent.config]
-CAPTCHA_IMAGE_MAX_AGE = 600
+CAPTCHA_IMAGE_MAX_AGE = 300
+CAPTCHA_IMAGE_MAX_IMAGES = 100
 ```
+
+## How many images an address can ask for
+
+Neither the widget nor `/captcha/generate` needs an account, and every image
+costs some drawing and a write to the visitor's session. So each address has
+a budget, `CAPTCHA_IMAGE_MAX_IMAGES` images in `CAPTCHA_IMAGE_WINDOW_SECONDS`.
+
+| Past the budget | What happens |
+|---|---|
+| `GET /captcha/generate` | `429` with `Retry-After` and a short message, and the session is left alone |
+| A page with the widget | The page renders as usual, and the widget comes without an image and says why. Its button can fetch an image once the budget allows it |
+
+The budget is counted per address, never per session, because a client that
+drops its cookie gets a new session with every request. The address is
+`request.remote_addr`, so a product behind a reverse proxy sets
+`SPLENT_TRUSTED_PROXIES`, as for auth's login throttle. The default sits far
+above what a classroom or an office behind one address asks for, because a
+spent budget refuses everyone behind it.
+
+The count lives in auth's throttle table, so every worker of the product
+shares it. It needs `splent_feature_auth` 1.19.0 or later. With an older auth,
+or none, images are drawn without a budget and the log says so once.
 
 ## Draw it on a form of your own
 
@@ -103,10 +142,10 @@ if not captcha.verify(request.form.get("captcha"), request.remote_addr):
 
 | Route | Answer |
 |---|---|
-| `GET /captcha/generate` | A new image as a `data:image/png;base64,...` text, sent with `Cache-Control: no-store` |
+| `GET /captcha/generate` | A new image as a `data:image/png;base64,...` text, sent with `Cache-Control: no-store`. `429` with `Retry-After` past the address's budget |
 
-Every call replaces the answer the session holds. The widget calls it only
-when the visitor asks for another image, never on page load.
+Every image it draws replaces the answer the session holds. The widget calls
+it only when the visitor asks for another image, never on page load.
 
 ## Accessibility
 

@@ -1,18 +1,25 @@
 """Template hooks for splent_feature_captcha_image.
 
 - signup.form_fields: the widget on the sign-up page, whose answer the
-  signup-submitting check in signals.py reads. The contact, comment and
-  careers forms draw it themselves through captcha_widget().
+  signup-submitting check in signals.py reads, unless the product left
+  signup out of CAPTCHA_IMAGE_FORMS. The contact, comment and careers forms
+  draw it themselves through captcha_widget().
 - layout.scripts: the script behind the widget's "New image" button.
 """
 
 from flask import url_for
 
 from splent_framework.hooks.template_hooks import register_template_hook
-from splent_io.splent_feature_captcha_image.services import ImageCaptchaService
+from splent_io.splent_feature_captcha_image.services import (
+    ImageCaptchaService,
+    is_protected,
+)
 
 
 def signup_captcha():
+    # A sign-up that is not checked asks for no answer.
+    if not is_protected("signup"):
+        return ""
     # This feature's own widget, not whichever CaptchaService is
     # registered: the check on signup-submitting is this feature's too, and
     # the two must agree on what was drawn.

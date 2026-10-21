@@ -1,36 +1,129 @@
-"""CAPTCHA_IMAGE_MAX_AGE reaches app.config as a positive number of seconds.
+"""This feature's settings reach app.config in a form the code can trust.
 
-A typo in a .env must not stop the app starting, and a zero or a negative
-value would refuse every answer, so anything that is not a positive whole
-number falls back to the default.
+A typo in a .env must not stop the app starting, and a value that would
+refuse every answer or open every form is replaced by the default.
 """
+
+import logging
 
 import pytest
 from flask import Flask
 
 from splent_io.splent_feature_captcha_image.config import inject_config
-from splent_io.splent_feature_captcha_image.services import DEFAULT_MAX_AGE
+from splent_io.splent_feature_captcha_image.services import (
+    DEFAULT_FORMS,
+    DEFAULT_MAX_AGE,
+)
+from splent_io.splent_feature_captcha_image.throttle import (
+    DEFAULT_MAX_IMAGES,
+    DEFAULT_WINDOW_SECONDS,
+)
+
+SETTINGS = (
+    "CAPTCHA_IMAGE_MAX_AGE",
+    "CAPTCHA_IMAGE_FORMS",
+    "CAPTCHA_IMAGE_MAX_IMAGES",
+    "CAPTCHA_IMAGE_WINDOW_SECONDS",
+)
 
 
-def _configured(monkeypatch, value):
-    if value is None:
-        monkeypatch.delenv("CAPTCHA_IMAGE_MAX_AGE", raising=False)
-    else:
-        monkeypatch.setenv("CAPTCHA_IMAGE_MAX_AGE", value)
+def _configured(monkeypatch, name, value):
+    for setting in SETTINGS:
+        monkeypatch.delenv(setting, raising=False)
+    if value is not None:
+        monkeypatch.setenv(name, value)
     app = Flask(__name__)
     inject_config(app)
-    return app.config["CAPTCHA_IMAGE_MAX_AGE"]
+    return app.config[name]
+
+
+# ── CAPTCHA_IMAGE_MAX_AGE ───────────────────────────────────────────────────
 
 
 def test_unset_is_the_default(monkeypatch):
-    assert _configured(monkeypatch, None) == DEFAULT_MAX_AGE
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_AGE", None) == DEFAULT_MAX_AGE
+
+
+def test_an_image_can_be_answered_for_ten_minutes_by_default(monkeypatch):
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_AGE", None) == 600
 
 
 @pytest.mark.parametrize("value, seconds", [("600", 600), (" 90 ", 90)])
 def test_a_whole_number_is_taken(monkeypatch, value, seconds):
-    assert _configured(monkeypatch, value) == seconds
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_AGE", value) == seconds
 
 
 @pytest.mark.parametrize("value", ["", "ten minutes", "0", "-5", "1.5"])
 def test_anything_else_is_the_default(monkeypatch, value):
-    assert _configured(monkeypatch, value) == DEFAULT_MAX_AGE
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_AGE", value) == DEFAULT_MAX_AGE
+
+
+# ── CAPTCHA_IMAGE_FORMS ─────────────────────────────────────────────────────
+
+
+def test_every_form_is_checked_by_default(monkeypatch):
+    forms = _configured(monkeypatch, "CAPTCHA_IMAGE_FORMS", None)
+
+    assert forms == list(DEFAULT_FORMS) == ["signup", "contact", "comment", "careers"]
+
+
+@pytest.mark.parametrize(
+    "value, forms",
+    [
+        ("signup", ["signup"]),
+        ("signup, Contact", ["signup", "contact"]),
+        # How product:env writes a list from [tool.splent.config].
+        ("contact,comment", ["contact", "comment"]),
+        # A list typed into a .env as it is written in pyproject.toml.
+        ('["signup", "careers"]', ["signup", "careers"]),
+        ("signup,signup", ["signup"]),
+    ],
+)
+def test_a_list_of_forms_is_taken(monkeypatch, value, forms):
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_FORMS", value) == forms
+
+
+@pytest.mark.parametrize("value", ["", "   ", ",", "[]"])
+def test_a_blank_list_checks_every_form(monkeypatch, value):
+    """A captcha installed to protect nothing is more likely a typo."""
+    forms = _configured(monkeypatch, "CAPTCHA_IMAGE_FORMS", value)
+
+    assert forms == list(DEFAULT_FORMS)
+
+
+def test_a_form_this_feature_does_not_know_is_logged(monkeypatch, caplog):
+    with caplog.at_level(logging.WARNING):
+        forms = _configured(monkeypatch, "CAPTCHA_IMAGE_FORMS", "signup,comments")
+
+    assert forms == ["signup", "comments"]
+    assert "comments" in caplog.text
+    assert "comment, careers" in caplog.text
+
+
+# ── CAPTCHA_IMAGE_MAX_IMAGES and CAPTCHA_IMAGE_WINDOW_SECONDS ───────────────
+
+
+def test_the_budget_defaults_to_three_hundred_images_in_ten_minutes(monkeypatch):
+    images = _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_IMAGES", None)
+    window = _configured(monkeypatch, "CAPTCHA_IMAGE_WINDOW_SECONDS", None)
+
+    assert (images, window) == (DEFAULT_MAX_IMAGES, DEFAULT_WINDOW_SECONDS)
+    assert (images, window) == (300, 600)
+
+
+@pytest.mark.parametrize("value, images", [("50", 50), (" 7 ", 7), ("0", 0)])
+def test_a_budget_of_zero_or_more_is_taken(monkeypatch, value, images):
+    """0 turns the budget off."""
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_IMAGES", value) == images
+
+
+@pytest.mark.parametrize("value", ["", "many", "-1", "2.5"])
+def test_any_other_budget_is_the_default(monkeypatch, value):
+    images = _configured(monkeypatch, "CAPTCHA_IMAGE_MAX_IMAGES", value)
+
+    assert images == DEFAULT_MAX_IMAGES
+
+
+@pytest.mark.parametrize("value, seconds", [("60", 60), ("0", 600), ("x", 600)])
+def test_the_window_is_a_positive_number_of_seconds(monkeypatch, value, seconds):
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_WINDOW_SECONDS", value) == seconds

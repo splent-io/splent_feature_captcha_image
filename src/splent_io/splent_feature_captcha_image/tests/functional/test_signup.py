@@ -214,3 +214,27 @@ def test_the_image_from_the_button_is_the_one_answered(test_client, monkeypatch)
     test_client.post("/signup/", data={**FORM, FIELD_NAME: "BBBBBB"})
 
     assert _account(test_client) is not None
+
+
+# ── A sign-up left out of CAPTCHA_IMAGE_FORMS ───────────────────────────────
+
+
+@pytest.fixture
+def signup_not_checked(test_app, monkeypatch):
+    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["contact"])
+
+
+def test_a_sign_up_that_is_not_checked_draws_no_widget(test_client, signup_not_checked):
+    html = test_client.get("/signup/").get_data(as_text=True)
+
+    assert 'name="password"' in html
+    assert "data-captcha-widget" not in html
+
+
+def test_a_sign_up_that_is_not_checked_needs_no_answer(test_client, signup_not_checked):
+    test_client.get("/signup/")
+
+    response = test_client.post("/signup/", data=FORM)
+
+    assert response.status_code == 302
+    assert _account(test_client) is not None

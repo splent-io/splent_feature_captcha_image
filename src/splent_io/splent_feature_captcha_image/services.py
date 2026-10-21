@@ -5,8 +5,10 @@ import secrets
 import time
 from io import BytesIO
 
-from flask import current_app, render_template, session, url_for
+from flask import current_app, render_template, request, session, url_for
 from markupsafe import Markup
+
+from splent_io.splent_feature_captcha_image import throttle
 
 # Visually unambiguous alphabet: no O/0, I/1 lookalikes.
 ALLOWED_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -16,9 +18,46 @@ TEXT_LENGTH = 6
 FIELD_NAME = "captcha"
 SESSION_KEY = "captcha_image"
 # How long an image can be answered, in seconds, when the product does not
-# say (CAPTCHA_IMAGE_MAX_AGE).
-DEFAULT_MAX_AGE = 1800
+# say (CAPTCHA_IMAGE_MAX_AGE). Ten minutes is more than anyone needs to fill
+# in one of the forms it protects, and it is also how long a solved image
+# can be replayed with an old session cookie.
+DEFAULT_MAX_AGE = 600
 DATA_URI_PREFIX = "data:image/png;base64,"
+
+# The forms this feature can check, by the name of their submitting signal
+# (signup-submitting, contact-submitting, comment-submitting,
+# careers-submitting). CAPTCHA_IMAGE_FORMS picks among them, all by default.
+KNOWN_FORMS = ("signup", "contact", "comment", "careers")
+DEFAULT_FORMS = KNOWN_FORMS
+
+# The forms that have a page of their own, by the blueprint that serves it.
+# On those pages the widget is drawn only when the form is checked. The
+# comment thread is not here: it is drawn on other features' pages (a post,
+# a project), where a product's own form may draw the widget too, so there
+# the widget is always drawn.
+FORM_PAGES = {"signup": "signup", "contact": "contact", "careers": "careers"}
+
+
+def protected_forms() -> tuple[str, ...]:
+    """The forms whose submissions are checked (CAPTCHA_IMAGE_FORMS)."""
+    forms = current_app.config.get("CAPTCHA_IMAGE_FORMS")
+    if forms is None:
+        return DEFAULT_FORMS
+    if isinstance(forms, str):
+        forms = forms.split(",")
+    return tuple(str(name).strip().lower() for name in forms)
+
+
+def is_protected(form: str) -> bool:
+    return form in protected_forms()
+
+
+def wanted_on_this_page() -> bool:
+    """False on the page of a form the product left out of
+    CAPTCHA_IMAGE_FORMS, where an answer would never be checked. True
+    anywhere else."""
+    form = FORM_PAGES.get(request.blueprint or "")
+    return form is None or is_protected(form)
 
 
 class ImageCaptchaService:
@@ -59,6 +98,20 @@ class ImageCaptchaService:
         encoded = base64.b64encode(buffered.getvalue()).decode("ascii")
         return f"{DATA_URI_PREFIX}{encoded}"
 
+    def draw(self) -> tuple[str | None, int]:
+        """A new image for this visitor, within their address's budget.
+
+        ``(data URI, 0)`` when the image was drawn, and ``(None, seconds to
+        wait)`` once the address has had CAPTCHA_IMAGE_MAX_IMAGES images in
+        the window. A refused draw leaves the session as it was, so the
+        image already on the page can still be answered.
+        """
+        wait = throttle.retry_after()
+        if wait:
+            return None, wait
+        throttle.record()
+        return self.generate_captcha(), 0
+
     def widget(self):
         """The image, the box to type its characters in and a button that
         asks for another image.
@@ -67,11 +120,16 @@ class ImageCaptchaService:
         JavaScript and costs no request of its own. The script the layout
         loads only powers the button. One widget per page: each one drawn
         replaces the answer of the one before it.
+
+        Past the address's budget of images the widget comes without one and
+        says why, and the page around it renders as usual: a comment form
+        under a post must not take the post down with it.
         """
+        image, _wait = self.draw()
         return Markup(
             render_template(
                 "captcha_image/widget.html",
-                image=self.generate_captcha(),
+                image=image,
                 field_name=FIELD_NAME,
                 length=TEXT_LENGTH,
                 widget_id=f"captcha-image-{secrets.token_hex(4)}",

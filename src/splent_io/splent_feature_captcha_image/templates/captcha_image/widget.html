@@ -5,19 +5,25 @@
    The first image comes with the page, so it works without JavaScript and
    costs no request of its own. The "New image" button is hidden until
    assets/js/captcha_image.js wires it to /captcha/generate. The texts that
-   script shows are here, so they are translated with the rest. #}
+   script shows are here, so they are translated with the rest.
+
+   Past the visitor's budget of images (CAPTCHA_IMAGE_MAX_IMAGES) there is
+   no image: the picture stays hidden and the status line says why, and the
+   button can fetch one once the budget allows it. #}
+{% set too_many = _('Too many images have been asked for from your connection. Wait a few minutes and try again.') %}
 <div class="captcha-image form-field mb-3"
      role="group"
      aria-labelledby="{{ widget_id }}-title"
      data-captcha-widget
      data-captcha-url="{{ reload_url }}"
      data-captcha-loaded="{{ _('A new image is ready.') }}"
-     data-captcha-failed="{{ _('Could not load a new image. Please try again.') }}">
+     data-captcha-failed="{{ _('Could not load a new image. Please try again.') }}"
+     data-captcha-limited="{{ too_many }}">
     <p id="{{ widget_id }}-title" class="form-label">{{ _('Security check') }}</p>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <img id="{{ widget_id }}-image"
              class="captcha-image-picture border rounded"
-             src="{{ image }}"
+             {% if image %}src="{{ image }}"{% else %}hidden{% endif %}
              width="160"
              height="60"
              alt="{{ _('Image with the characters to type') }}"
@@ -42,5 +48,5 @@
            aria-describedby="{{ widget_id }}-help {{ widget_id }}-status"
            data-captcha-answer>
     <p id="{{ widget_id }}-help" class="form-text text-muted small">{{ _('Capital or small letters, either works. If the image is hard to read, ask for a new one.') }}</p>
-    <p id="{{ widget_id }}-status" class="form-text small" role="status" aria-live="polite" data-captcha-status></p>
+    <p id="{{ widget_id }}-status" class="form-text small" role="status" aria-live="polite" data-captcha-status>{% if not image %}{{ too_many }}{% endif %}</p>
 </div>

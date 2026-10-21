@@ -193,8 +193,8 @@ def test_an_image_within_the_limit_is_accepted(service, app):
     assert service.verify(ANSWER) is True
 
 
-def test_the_limit_defaults_to_half_an_hour(service):
-    assert service.max_age() == DEFAULT_MAX_AGE == 1800
+def test_the_limit_defaults_to_ten_minutes(service):
+    assert service.max_age() == DEFAULT_MAX_AGE == 600
 
 
 def test_an_answer_signed_with_another_key_is_refused(service, app):
