@@ -34,6 +34,12 @@ A check returns `False` unless the posted answer matches the image drawn for
 the visitor's session, and the form then refuses the submission. A form whose
 feature is not installed never sends its signal, and its check never runs.
 
+Protecting the sign-up needs the signup released with this version, the
+first that opens the `signup.form_fields` slot and sends `signup-submitting`.
+An older signup (0.2.0 and before) has neither, so its form draws no widget
+and every sign-up goes through unchecked. Nothing in the log says so, since
+nothing is ever asked of this feature.
+
 A form left out of `CAPTCHA_IMAGE_FORMS` is not checked. Its check returns
 `None`, which lets the submission through, and it leaves the image drawn for
 another form answerable. Its widget is not drawn either. The comment thread
