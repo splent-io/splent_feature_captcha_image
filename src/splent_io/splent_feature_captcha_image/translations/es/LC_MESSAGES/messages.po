@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: splent_feature_captcha_image\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-10-21 03:03+0000\n"
+"POT-Creation-Date: 2026-10-23 14:32+0000\n"
 "PO-Revision-Date: 2026-10-20 23:34+0200\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -18,8 +18,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: src/splent_io/splent_feature_captcha_image/routes.py:27
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:22
+#: src/splent_io/splent_feature_captcha_image/routes.py:68
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:34
 msgid ""
 "Too many images have been asked for from your connection. Wait a few "
 "minutes and try again."
@@ -27,43 +27,64 @@ msgstr ""
 "Se han pedido demasiadas imágenes desde tu conexión. Espera unos minutos "
 "y vuelve a intentarlo."
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:20
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:31
 msgid "A new image is ready."
 msgstr "Ya tienes una imagen nueva."
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:21
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:32
+msgid "The recording is ready. Type the digits you hear."
+msgstr "La grabación está lista. Escribe las cifras que oigas."
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:33
 msgid "Could not load a new image. Please try again."
 msgstr "No se ha podido cargar otra imagen. Inténtalo de nuevo."
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:23
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:35
 msgid "Security check"
 msgstr "Comprobación de seguridad"
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:30
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:42
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:50
 msgid "Image with the characters to type"
 msgstr "Imagen con los caracteres que hay que escribir"
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:32
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:44
 msgid "The image appears when you select the box below."
 msgstr "La imagen aparece al seleccionar el cuadro de texto de abajo."
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:33
-msgid "This check needs JavaScript to show its image."
-msgstr "Esta comprobación necesita JavaScript para mostrar su imagen."
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:51
+msgid "Reload the page for a new image."
+msgstr "Recarga la página para ver otra imagen."
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:38
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:53
+msgid "Listen to digits instead (opens in a new tab)"
+msgstr "Escuchar unas cifras en su lugar (se abre en otra pestaña)"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:60
 msgid "New image"
 msgstr "Otra imagen"
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:40
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:66
+msgid "Listen instead"
+msgstr "Escuchar en su lugar"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:72
+msgid "Characters in the image, or digits you hear"
+msgstr "Caracteres de la imagen, o cifras que oigas"
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:72
 msgid "Characters in the image"
 msgstr "Caracteres de la imagen"
 
-#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:53
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:85
 msgid ""
 "Capital or small letters, either works. If the image is hard to read, ask"
 " for a new one."
 msgstr ""
 "Da igual escribirlos en mayúsculas o en minúsculas. Si no consigues leer "
 "la imagen, pide otra."
+
+#: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:85
+msgid "If you cannot see it, listen to digits instead."
+msgstr "Si no puedes verla, escucha unas cifras en su lugar."
 

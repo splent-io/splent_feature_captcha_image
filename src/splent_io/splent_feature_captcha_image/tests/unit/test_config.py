@@ -21,6 +21,7 @@ SETTINGS = (
     "CAPTCHA_IMAGE_MAX_AGE",
     "CAPTCHA_IMAGE_MAX_IMAGES",
     "CAPTCHA_IMAGE_WINDOW_SECONDS",
+    "CAPTCHA_IMAGE_ALTERNATIVE",
     "CAPTCHA_IMAGE_FORMS",
     "CAPTCHA_PROTECTED_FORMS",
 )
@@ -84,6 +85,38 @@ def test_any_other_budget_is_the_default(monkeypatch, value):
 @pytest.mark.parametrize("value, seconds", [("60", 60), ("0", 600), ("x", 600)])
 def test_the_window_is_a_positive_number_of_seconds(monkeypatch, value, seconds):
     assert _configured(monkeypatch, "CAPTCHA_IMAGE_WINDOW_SECONDS", value) == seconds
+
+
+# ── CAPTCHA_IMAGE_ALTERNATIVE ───────────────────────────────────────────────
+
+
+def test_the_recording_is_offered_by_default(monkeypatch):
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_ALTERNATIVE", None) == "audio"
+
+
+@pytest.mark.parametrize(
+    "value, alternative",
+    [("audio", "audio"), ("none", "none"), (" None ", "none"), ('"audio"', "audio")],
+)
+def test_an_alternative_it_offers_is_taken(monkeypatch, value, alternative):
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_ALTERNATIVE", value) == alternative
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_a_blank_alternative_is_the_default(monkeypatch, value):
+    assert _configured(monkeypatch, "CAPTCHA_IMAGE_ALTERNATIVE", value) == "audio"
+
+
+def test_an_alternative_it_does_not_offer_is_the_default_and_logged(
+    monkeypatch, caplog
+):
+    """An image with no alternative shuts out whoever cannot see it, so a
+    typo must not do that."""
+    with caplog.at_level(logging.WARNING):
+        alternative = _configured(monkeypatch, "CAPTCHA_IMAGE_ALTERNATIVE", "nnone")
+
+    assert alternative == "audio"
+    assert "CAPTCHA_IMAGE_ALTERNATIVE is nnone" in caplog.text
 
 
 # ── CAPTCHA_IMAGE_FORMS, handed over to captcha ─────────────────────────────

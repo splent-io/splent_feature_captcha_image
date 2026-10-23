@@ -13,6 +13,7 @@ from flask import Flask, session
 
 from splent_io.splent_feature_captcha_image.services import (
     ALLOWED_CHARACTERS,
+    AUDIO_CHARACTERS,
     DATA_URI_PREFIX,
     DEFAULT_MAX_AGE,
     SESSION_KEY,
@@ -225,3 +226,65 @@ def test_it_is_always_enabled():
 
 def test_the_script_comes_with_the_layout_not_with_the_page():
     assert ImageCaptchaService().script_tag() == ""
+
+
+# ── The image as PNG bytes, and the recording ───────────────────────────────
+
+
+def test_the_image_can_be_had_as_png_bytes(service):
+    png = service.generate_image()
+
+    assert png.startswith(b"\x89PNG")
+    assert service.verify(ANSWER) is True
+
+
+def test_the_recording_reads_digits_alone():
+    """The voices the captcha package ships say the ten digits."""
+    text = ImageCaptchaService().generate_audio_text(200)
+
+    assert AUDIO_CHARACTERS == "0123456789"
+    assert set(text) <= set(AUDIO_CHARACTERS)
+    assert len(ImageCaptchaService().generate_audio_text()) == TEXT_LENGTH
+
+
+def test_the_recording_is_a_wav_whose_digits_are_the_answer(
+    request_context, monkeypatch
+):
+    monkeypatch.setattr(
+        ImageCaptchaService,
+        "generate_audio_text",
+        lambda self, length=TEXT_LENGTH: "482913",
+    )
+    service = ImageCaptchaService()
+
+    wav = service.generate_audio()
+
+    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
+    assert service.verify("482913") is True
+
+
+def test_the_recording_replaces_the_answer_of_the_image(service, monkeypatch):
+    monkeypatch.setattr(
+        ImageCaptchaService,
+        "generate_audio_text",
+        lambda self, length=TEXT_LENGTH: "482913",
+    )
+    service.generate_captcha()
+    service.generate_audio()
+
+    assert service.verify(ANSWER) is False
+
+
+def test_the_session_never_holds_the_digits_in_the_clear(service, monkeypatch):
+    monkeypatch.setattr(
+        ImageCaptchaService,
+        "generate_audio_text",
+        lambda self, length=TEXT_LENGTH: "482913",
+    )
+    service.generate_audio()
+
+    assert "482913" not in str(dict(session))
+
+
+def test_the_alternative_is_the_recording_by_default(app, request_context):
+    assert ImageCaptchaService().alternative() == "audio"

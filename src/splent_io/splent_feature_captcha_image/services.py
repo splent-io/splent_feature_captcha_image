@@ -24,11 +24,19 @@ SESSION_KEY = "captcha_image"
 # can be replayed with an old session cookie.
 DEFAULT_MAX_AGE = 600
 DATA_URI_PREFIX = "data:image/png;base64,"
+# What the widget offers, next to the image, to a visitor who cannot see it
+# (CAPTCHA_IMAGE_ALTERNATIVE). "audio" reads a few digits out, which are
+# typed in the same box, and "none" offers nothing.
+ALTERNATIVES = ("audio", "none")
+DEFAULT_ALTERNATIVE = "audio"
+# The voices the captcha package ships say the ten digits and nothing else.
+AUDIO_CHARACTERS = "0123456789"
 
 
 class ImageCaptchaService(CaptchaService):
     """A captcha the product draws itself: an image of a few characters
-    that the visitor types back.
+    that the visitor types back, or a few digits read out for a visitor who
+    cannot see the image.
 
     The image provider of captcha, next to recaptcha and cloudflare. It
     implements captcha's CaptchaService, and captcha draws its widget on the
@@ -36,7 +44,7 @@ class ImageCaptchaService(CaptchaService):
     answers. It needs no keys and no third party.
 
     The answer is never kept in the clear. The session holds an HMAC of it,
-    keyed with the app's SECRET_KEY, and the time the image was drawn. A
+    keyed with the app's SECRET_KEY, and the time it was drawn. A
     product that keeps its sessions in the cookie hands that cookie to the
     visitor, and a plain answer there would be read back by any bot.
     """
@@ -49,40 +57,64 @@ class ImageCaptchaService(CaptchaService):
     def generate_captcha_text(self, length: int = TEXT_LENGTH) -> str:
         return "".join(secrets.choice(ALLOWED_CHARACTERS) for _ in range(length))
 
-    def generate_captcha(self) -> str:
-        """Draw a new image, remember its answer, and return it as a PNG
-        data URI. The image drawn before it can no longer be answered."""
+    def generate_audio_text(self, length: int = TEXT_LENGTH) -> str:
+        return "".join(secrets.choice(AUDIO_CHARACTERS) for _ in range(length))
+
+    def generate_image(self) -> bytes:
+        """Draw a new image, remember its answer, and return it as PNG
+        bytes. The image or the audio drawn before it can no longer be
+        answered."""
         # Imported here: the CLI container loads the app without this
         # feature's dependencies installed.
         from captcha.image import ImageCaptcha
 
         text = self.generate_captcha_text()
-        session[SESSION_KEY] = {
-            "digest": self._digest(text),
-            "issued": int(time.time()),
-        }
+        self._remember(text)
         buffered = BytesIO()
         ImageCaptcha().generate_image(text).save(buffered, format="PNG")
-        encoded = base64.b64encode(buffered.getvalue()).decode("ascii")
+        return buffered.getvalue()
+
+    def generate_captcha(self) -> str:
+        """Draw a new image, remember its answer, and return it as a PNG
+        data URI, which the widget's script puts in its picture."""
+        encoded = base64.b64encode(self.generate_image()).decode("ascii")
         return f"{DATA_URI_PREFIX}{encoded}"
 
-    def draw(self) -> tuple[str | None, int]:
-        """A new image for this visitor, within their address's budget.
+    def generate_audio(self) -> bytes:
+        """Read a few new digits out, remember them as the answer, and
+        return the recording as WAV bytes. Like a new image, it replaces the
+        answer of what was drawn before it."""
+        from captcha.audio import AudioCaptcha
 
-        ``(data URI, 0)`` when the image was drawn, and ``(None, seconds to
-        wait)`` once the address has had CAPTCHA_IMAGE_MAX_IMAGES images in
-        the window. A refused draw leaves the session as it was, so the
-        image already on the page can still be answered.
+        text = self.generate_audio_text()
+        self._remember(text)
+        return bytes(AudioCaptcha().generate(text))
+
+    def draw(self, make=None) -> tuple[str | bytes | None, int]:
+        """A new challenge for this visitor, within their address's budget.
+
+        ``make`` draws it: ``generate_captcha`` (the default, a data URI),
+        ``generate_image`` or ``generate_audio``. ``(what it drew, 0)`` when
+        it was drawn, and ``(None, seconds to wait)`` once the address has
+        had CAPTCHA_IMAGE_MAX_IMAGES images and recordings in the window. A
+        refused draw leaves the session as it was, so what is already on the
+        page can still be answered.
         """
         wait = throttle.retry_after()
         if wait:
             return None, wait
         throttle.record()
-        return self.generate_captcha(), 0
+        return (make or self.generate_captcha)(), 0
+
+    def alternative(self) -> str:
+        """What the widget offers to a visitor who cannot see the image
+        (CAPTCHA_IMAGE_ALTERNATIVE), one of ALTERNATIVES."""
+        return current_app.config.get("CAPTCHA_IMAGE_ALTERNATIVE", DEFAULT_ALTERNATIVE)
 
     def widget(self):
-        """The box to type the characters in, the place of their image and
-        a button that asks for another image.
+        """The box to type the characters in, the place of their image, a
+        button that asks for another image and, unless the product turned
+        it off, one that reads digits out instead.
 
         It comes without an image. Drawing one costs a read and a write in
         the product's database (the address's budget) and a write to the
@@ -92,9 +124,15 @@ class ImageCaptchaService(CaptchaService):
         /captcha/generate when the visitor focuses the box, and a page view
         draws nothing and writes nothing.
 
-        One widget per page: each image drawn replaces the answer of the one
-        before it.
+        Without JavaScript the picture is an image served by URL,
+        /captcha/image, that only a browser without scripts loads, and the
+        recording a link to /captcha/audio. A browser that runs scripts
+        never asks for either, since it skips what <noscript> holds.
+
+        One widget per page: each image or recording drawn replaces the
+        answer of the one before it.
         """
+        audio = self.alternative() == "audio"
         return Markup(
             render_template(
                 "captcha_image/widget.html",
@@ -102,6 +140,8 @@ class ImageCaptchaService(CaptchaService):
                 length=TEXT_LENGTH,
                 widget_id=f"captcha-image-{secrets.token_hex(4)}",
                 reload_url=url_for("captcha_image.generate_captcha"),
+                image_url=url_for("captcha_image.image"),
+                audio_url=url_for("captcha_image.audio") if audio else None,
             )
         )
 
@@ -112,7 +152,7 @@ class ImageCaptchaService(CaptchaService):
 
     def verify(self, token, remoteip=None):
         """Whether ``token`` is the text of the last image drawn for this
-        session, in capitals or not.
+        session, in capitals or not, or the digits of the last recording.
 
         One attempt per image: the answer is forgotten whether it matched or
         not, so a wrong guess cannot be followed by another one against the
@@ -137,6 +177,13 @@ class ImageCaptchaService(CaptchaService):
         if not isinstance(expected, str):
             return False
         return hmac.compare_digest(expected, self._digest(answer))
+
+    def _remember(self, text: str) -> None:
+        """Keep the answer of what was just drawn, and forget the last."""
+        session[SESSION_KEY] = {
+            "digest": self._digest(text),
+            "issued": int(time.time()),
+        }
 
     def max_age(self) -> int:
         return current_app.config.get("CAPTCHA_IMAGE_MAX_AGE", DEFAULT_MAX_AGE)

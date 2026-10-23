@@ -18,7 +18,11 @@ import os
 from splent_io.splent_feature_captcha.config import SETTING as PROTECTED_FORMS
 from splent_io.splent_feature_captcha.config import parse_forms
 from splent_io.splent_feature_captcha.services import DEFAULT_FORMS
-from splent_io.splent_feature_captcha_image.services import DEFAULT_MAX_AGE
+from splent_io.splent_feature_captcha_image.services import (
+    ALTERNATIVES,
+    DEFAULT_ALTERNATIVE,
+    DEFAULT_MAX_AGE,
+)
 from splent_io.splent_feature_captcha_image.throttle import (
     DEFAULT_MAX_IMAGES,
     DEFAULT_WINDOW_SECONDS,
@@ -47,6 +51,11 @@ def inject_config(app):
             ),
             "CAPTCHA_IMAGE_WINDOW_SECONDS": _seconds(
                 os.getenv("CAPTCHA_IMAGE_WINDOW_SECONDS"), DEFAULT_WINDOW_SECONDS
+            ),
+            # What the widget offers to a visitor who cannot see the image:
+            # digits read out ("audio") or nothing ("none").
+            "CAPTCHA_IMAGE_ALTERNATIVE": _alternative(
+                os.getenv("CAPTCHA_IMAGE_ALTERNATIVE")
             ),
         }
     )
@@ -113,3 +122,23 @@ def _count(value, default: int) -> int:
     blank, negative or not a number."""
     number = _whole_number(value)
     return number if number is not None and number >= 0 else default
+
+
+def _alternative(value) -> str:
+    """One of ALTERNATIVES, or the default when it is unset, blank or a word
+    this feature does not know, which is logged. An image with no
+    alternative shuts out whoever cannot see it, so a typo must not do that
+    without a word."""
+    name = (value or "").strip().strip("\"'").lower()
+    if not name:
+        return DEFAULT_ALTERNATIVE
+    if name not in ALTERNATIVES:
+        logger.warning(
+            "CAPTCHA_IMAGE_ALTERNATIVE is %s, which captcha_image does not "
+            "offer. It offers %s, and %s is used.",
+            name,
+            ", ".join(ALTERNATIVES),
+            DEFAULT_ALTERNATIVE,
+        )
+        return DEFAULT_ALTERNATIVE
+    return name

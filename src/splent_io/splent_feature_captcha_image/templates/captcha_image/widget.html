@@ -9,6 +9,16 @@
    "New image" button, which stays hidden until then. The texts that script
    shows are here, so they are translated with the rest.
 
+   A visitor who cannot see the image presses "Listen instead" (unless the
+   product set CAPTCHA_IMAGE_ALTERNATIVE to "none"), and the script fetches
+   a few digits read out from /captcha/audio, which are typed in the same
+   box. Whatever was drawn last, an image or a recording, is the one to
+   answer.
+
+   Without JavaScript, what <noscript> holds stands in for the script: the
+   image served by URL (/captcha/image) and a link to the recording. A
+   browser that runs scripts skips it and never asks for either.
+
    Past the visitor's budget of images (CAPTCHA_IMAGE_MAX_IMAGES) the
    picture stays hidden and the status line says why, and the box or the
    button can fetch one once the budget allows it. #}
@@ -17,7 +27,9 @@
      aria-labelledby="{{ widget_id }}-title"
      data-captcha-widget
      data-captcha-url="{{ reload_url }}"
+     {% if audio_url %}data-captcha-audio-url="{{ audio_url }}"{% endif %}
      data-captcha-loaded="{{ _('A new image is ready.') }}"
+     {% if audio_url %}data-captcha-recorded="{{ _('The recording is ready. Type the digits you hear.') }}"{% endif %}
      data-captcha-failed="{{ _('Could not load a new image. Please try again.') }}"
      data-captcha-limited="{{ _('Too many images have been asked for from your connection. Wait a few minutes and try again.') }}">
     <p id="{{ widget_id }}-title" class="form-label">{{ _('Security check') }}</p>
@@ -30,14 +42,34 @@
              alt="{{ _('Image with the characters to type') }}"
              data-captcha-image>
         <span class="form-text text-muted small" data-captcha-hint hidden>{{ _('The image appears when you select the box below.') }}</span>
-        <noscript><span class="form-text small">{{ _('This check needs JavaScript to show its image.') }}</span></noscript>
+        <noscript>
+            <img class="captcha-image-picture border rounded"
+                 src="{{ image_url }}"
+                 width="160"
+                 height="60"
+                 alt="{{ _('Image with the characters to type') }}">
+            <span class="form-text small">{{ _('Reload the page for a new image.') }}</span>
+            {% if audio_url %}
+            <a href="{{ audio_url }}" target="_blank" rel="noopener" class="small">{{ _('Listen to digits instead (opens in a new tab)') }}</a>
+            {% endif %}
+        </noscript>
         <button type="button"
                 class="btn btn-ghost btn-secondary btn-sm"
                 aria-controls="{{ widget_id }}-image"
                 data-captcha-reload
                 hidden>{{ _('New image') }}</button>
+        {% if audio_url %}
+        <button type="button"
+                class="btn btn-ghost btn-secondary btn-sm"
+                aria-controls="{{ widget_id }}-audio"
+                data-captcha-listen
+                hidden>{{ _('Listen instead') }}</button>
+        {% endif %}
     </div>
-    <label for="{{ widget_id }}" class="form-label">{{ _('Characters in the image') }}</label>
+    {% if audio_url %}
+    <audio id="{{ widget_id }}-audio" class="d-block mb-2" controls hidden data-captcha-audio></audio>
+    {% endif %}
+    <label for="{{ widget_id }}" class="form-label">{% if audio_url %}{{ _('Characters in the image, or digits you hear') }}{% else %}{{ _('Characters in the image') }}{% endif %}</label>
     <input type="text"
            id="{{ widget_id }}"
            name="{{ field_name }}"
@@ -50,6 +82,6 @@
            spellcheck="false"
            aria-describedby="{{ widget_id }}-help {{ widget_id }}-status"
            data-captcha-answer>
-    <p id="{{ widget_id }}-help" class="form-text text-muted small">{{ _('Capital or small letters, either works. If the image is hard to read, ask for a new one.') }}</p>
+    <p id="{{ widget_id }}-help" class="form-text text-muted small">{{ _('Capital or small letters, either works. If the image is hard to read, ask for a new one.') }}{% if audio_url %} {{ _('If you cannot see it, listen to digits instead.') }}{% endif %}</p>
     <p id="{{ widget_id }}-status" class="form-text small" role="status" aria-live="polite" data-captcha-status></p>
 </div>

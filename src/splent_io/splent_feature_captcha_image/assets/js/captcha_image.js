@@ -5,9 +5,12 @@
 // session, and a page view (a crawler's, a visitor who never fills in the
 // form) must cost neither. This script fetches the first image from
 // /captcha/generate when the visitor focuses the answer box, and another
-// one each time they press "New image". The layout loads it on every page
-// and it does nothing where no widget is drawn. Loading it twice is
-// harmless: a widget already wired is left alone.
+// one each time they press "New image". "Listen instead" fetches a few
+// digits read out from /captcha/audio, for a visitor who cannot see the
+// image, and plays them. Whatever was drawn last, an image or a recording,
+// is the one to answer. The layout loads it on every page and it does
+// nothing where no widget is drawn. Loading it twice is harmless: a widget
+// already wired is left alone.
 (function () {
   "use strict";
 
@@ -31,8 +34,26 @@
     }
   }
 
-  // "", "loading" or "ready": whether the widget has an image, and whether
-  // one is on its way, so a box focused twice asks once.
+  // A new question, an image or a recording, leaves nothing of the answer
+  // typed for the one before it.
+  function clearAnswer(widget) {
+    var answer = part(widget, "answer");
+    if (answer) {
+      answer.value = "";
+    }
+  }
+
+  function stopAudio(widget) {
+    var audio = part(widget, "audio");
+    if (audio && !audio.hidden) {
+      audio.pause();
+      audio.hidden = true;
+    }
+  }
+
+  // "", "loading", "ready" or "audio": whether the widget has an image or a
+  // recording, and whether one is on its way, so a box focused twice asks
+  // once and a box focused after listening does not ask for an image.
   function state(widget) {
     return widget.getAttribute("data-captcha-state") || "";
   }
@@ -74,14 +95,78 @@
         if (hint) {
           hint.hidden = true;
         }
+        // The recording, if there was one, can no longer be answered.
+        stopAudio(widget);
         // A new image is a new question. The first one leaves alone what
         // the visitor may have started typing while it arrived.
-        var answer = part(widget, "answer");
-        if (replacing && answer) {
-          answer.value = "";
+        if (replacing) {
+          clearAnswer(widget);
         }
         widget.setAttribute("data-captcha-state", "ready");
         say(widget, "data-captcha-loaded");
+      })
+      .catch(function () {
+        widget.setAttribute("data-captcha-state", before);
+        say(widget, "data-captcha-failed");
+      })
+      .then(function () {
+        revealButton(widget);
+      });
+  }
+
+  // A few digits read out, for a visitor who cannot see the image. The
+  // recording is fetched whole and played from memory, so the player never
+  // asks the server again (to seek, to replay), which would draw new digits
+  // each time.
+  function listen(widget, play) {
+    var url = widget.getAttribute("data-captcha-audio-url");
+    var audio = part(widget, "audio");
+    if (!url || !audio || state(widget) === "loading") {
+      return;
+    }
+    var before = state(widget);
+    widget.setAttribute("data-captcha-state", "loading");
+    fetch(url, { cache: "no-store", credentials: "same-origin" })
+      .then(function (response) {
+        if (response.status === 429) {
+          say(widget, "data-captcha-limited");
+          return null;
+        }
+        if (!response.ok) {
+          throw new Error("captcha: " + response.status);
+        }
+        return response.blob();
+      })
+      .then(function (recording) {
+        if (recording === null) {
+          widget.setAttribute("data-captcha-state", before);
+          return;
+        }
+        if (audio.src && audio.src.indexOf("blob:") === 0) {
+          URL.revokeObjectURL(audio.src);
+        }
+        audio.src = URL.createObjectURL(recording);
+        audio.hidden = false;
+        // The image, if there was one, can no longer be answered.
+        var image = part(widget, "image");
+        if (image) {
+          image.hidden = true;
+        }
+        var hint = part(widget, "hint");
+        if (hint) {
+          hint.hidden = true;
+        }
+        clearAnswer(widget);
+        widget.setAttribute("data-captcha-state", "audio");
+        say(widget, "data-captcha-recorded");
+        if (play) {
+          var playing = audio.play();
+          if (playing && playing.catch) {
+            // A browser that refuses to play without a gesture leaves the
+            // controls to the visitor.
+            playing.catch(function () {});
+          }
+        }
       })
       .catch(function () {
         widget.setAttribute("data-captcha-state", before);
@@ -105,6 +190,7 @@
     widget.setAttribute("data-captcha-wired", "");
     var answer = part(widget, "answer");
     var button = part(widget, "reload");
+    var listenButton = part(widget, "listen");
     var hint = part(widget, "hint");
     if (hint) {
       hint.hidden = false;
@@ -121,6 +207,12 @@
     if (button) {
       button.addEventListener("click", function () {
         load(widget, true);
+      });
+    }
+    if (listenButton) {
+      listenButton.hidden = false;
+      listenButton.addEventListener("click", function () {
+        listen(widget, true);
       });
     }
   }
@@ -142,9 +234,10 @@
   }
 
   // A page the browser restores from its back-forward cache shows the image
-  // it had, whose answer the session may have dropped since (it was tried,
-  // or another page drew a new one). Ask for a fresh one. A widget that had
-  // none still waits for its box to be focused.
+  // or the recording it had, whose answer the session may have dropped
+  // since (it was tried, or another page drew a new one). Ask for a fresh
+  // one, without playing a recording nobody asked to hear. A widget that
+  // had none still waits for its box to be focused.
   window.addEventListener("pageshow", function (event) {
     if (!event.persisted) {
       return;
@@ -152,6 +245,8 @@
     widgets().forEach(function (widget) {
       if (state(widget) === "ready") {
         load(widget, true);
+      } else if (state(widget) === "audio") {
+        listen(widget, false);
       }
     });
   });

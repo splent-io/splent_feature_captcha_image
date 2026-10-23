@@ -3,9 +3,10 @@
 The `captcha_image` feature of a [SPLENT](https://splent.io) product line.
 
 An image captcha the product draws itself. The visitor sees a few distorted
-characters and types them back. It needs no keys, no account with anybody and
-no request to a third party, so it works offline, behind a firewall and in
-development without any setup.
+characters and types them back, or, if they cannot see the image, listens to
+a few digits read out and types those. It needs no keys, no account with
+anybody and no request to a third party, so it works offline, behind a
+firewall and in development without any setup.
 
 It is one of the three providers of `splent_feature_captcha`, next to
 `splent_feature_recaptcha` (Google reCAPTCHA) and `splent_feature_cloudflare`
@@ -60,13 +61,17 @@ wins over both, as the framework keeps it over a feature's.
    `assets/js/captcha_image.js` fetches one from `/captcha/generate`. The
    session keeps an HMAC of its text, keyed with `SECRET_KEY`, and the time
    it was drawn. The text itself is never stored.
-2. The visitor types the characters in the box, in capitals or not.
+2. The visitor types the characters in the box, in capitals or not. One who
+   presses "Listen instead" gets a few digits read out from
+   `/captcha/audio`, kept the same way, and types those.
 3. On submit, captcha's check asks `verify()`, which takes the stored
    answer out of the session and compares it with what was typed.
 
 | Case | Result |
 |---|---|
 | The right characters, in any case and with spaces around them | Accepted |
+| The digits of the recording, after listening | Accepted |
+| The characters of an image drawn before the recording, or the digits of a recording heard before a new image | Refused, the last one drawn is the one to answer |
 | Wrong characters, an empty box, or no image drawn for this session | Refused |
 | The same answer a second time | Refused, an image is answered once |
 | A second guess after a wrong one | Refused, the wrong guess spent the image |
@@ -82,8 +87,9 @@ be answered.
 | Setting | Default | What it does |
 |---|---|---|
 | `CAPTCHA_IMAGE_MAX_AGE` | `600` | Seconds an image can be answered after it was drawn. A value that is not a positive whole number falls back to the default |
-| `CAPTCHA_IMAGE_MAX_IMAGES` | `300` | Images one address can have drawn per window, counting the widget's first image and every "New image". `0` turns the budget off |
+| `CAPTCHA_IMAGE_MAX_IMAGES` | `300` | Images one address can have drawn per window, counting the widget's first image, every "New image" and every recording. `0` turns the budget off |
 | `CAPTCHA_IMAGE_WINDOW_SECONDS` | `600` | The window that budget is counted over |
+| `CAPTCHA_IMAGE_ALTERNATIVE` | `"audio"` | What the widget offers to a visitor who cannot see the image. `"audio"` reads a few digits out, `"none"` offers nothing. A word it does not know falls back to `"audio"`, and is logged |
 
 ```toml
 [tool.splent.config]
@@ -99,19 +105,25 @@ two statements on the product's database, in auth's throttle table. A
 the image. A refused image costs the `SELECT` alone, and without auth's
 throttle (see below) there are no statements at all.
 
+A recording costs the same, with more drawing: about a tenth of a second
+and some 130 KB for six digits.
+
 A page view costs none of it. The widget comes without an image and draws
 the first one only when the visitor selects the box, so a crawler, or a
 visitor who reads the page and never fills in the form, spends no budget
-and writes nothing.
+and writes nothing. The one exception is a browser that runs no
+JavaScript, which loads the image the widget holds for it in `<noscript>`
+with the page.
 
 ## How many images an address can ask for
 
-`/captcha/generate` needs no account, so each address has a budget,
-`CAPTCHA_IMAGE_MAX_IMAGES` images in `CAPTCHA_IMAGE_WINDOW_SECONDS`.
+`/captcha/generate`, `/captcha/image` and `/captcha/audio` need no account,
+so each address has a budget, `CAPTCHA_IMAGE_MAX_IMAGES` images and
+recordings in `CAPTCHA_IMAGE_WINDOW_SECONDS`.
 
 | Past the budget | What happens |
 |---|---|
-| `GET /captcha/generate` | `429` with `Retry-After` and a short message, and the session is left alone |
+| `GET /captcha/generate`, `/captcha/image` or `/captcha/audio` | `429` with `Retry-After` and a short message, and the session is left alone |
 | A page with the widget | The page renders as usual. When the visitor selects the box the widget says why no image comes, and the box or the button can fetch one once the budget allows it |
 
 The budget is counted per address, never per session, because a client that
@@ -146,32 +158,49 @@ if not captcha.verify(captcha.token_from(request.form), request.remote_addr):
     ...
 ```
 
-## The endpoint
+## The endpoints
 
 | Route | Answer |
 |---|---|
-| `GET /captcha/generate` | A new image as a `data:image/png;base64,...` text, sent with `Cache-Control: no-store`. `429` with `Retry-After` past the address's budget |
+| `GET /captcha/generate` | A new image as a `data:image/png;base64,...` text, which the script puts in the picture |
+| `GET /captcha/image` | A new image as the PNG itself, which a browser without JavaScript loads from `<noscript>` |
+| `GET /captcha/audio` | A few new digits read out, as a WAV. `404` when `CAPTCHA_IMAGE_ALTERNATIVE` is `"none"` |
 
-Every image it draws replaces the answer the session holds. The widget calls
-it when the visitor first selects the box and for every "New image", never
-on page load.
+All three are sent with `Cache-Control: no-store`, and answer `429` with
+`Retry-After` past the address's budget. Every image or recording they draw
+replaces the answer the session holds. The script calls `/captcha/generate`
+when the visitor first selects the box and for every "New image", and
+`/captcha/audio` for every "Listen instead", never on page load.
 
 ## Accessibility
 
 The widget is a labelled group with a visible label on the box, alternative
 text on the image and a line of help tied to the box with
 `aria-describedby`. The image arrives when the box gets the focus, by
-keyboard or by pointer, and a polite live region says so. The button is
-announced as controlling the image. It has no inline script and no inline
-event handler, so it works under a strict `Content-Security-Policy` once
-`img-src` allows `data:` images and `connect-src` allows the product itself.
+keyboard or by pointer, and a polite live region says so. Each button is
+announced as controlling the image or the player. It has no inline script
+and no inline event handler, so it works under a strict
+`Content-Security-Policy` once `img-src` allows `data:` images,
+`media-src` allows `blob:` and `connect-src` allows the product itself.
 
-Without JavaScript there is no image, so the form cannot be answered, and
-the widget says that it needs JavaScript.
+A visitor who cannot see the image presses "Listen instead", before the box
+in the order of the page. The script fetches a few digits read out, plays
+them in a player with its own controls, and the live region says to type
+the digits heard. The box keeps them: selecting it again does not fetch an
+image over them. "New image" goes back to an image. The recording is
+fetched whole and played from memory, so replaying or seeking it never asks
+the server for new digits. `CAPTCHA_IMAGE_ALTERNATIVE = "none"` takes the
+button away, and with it the only way in for whoever cannot see.
 
-An image captcha cannot be solved by someone who cannot see it. A product
-whose visitors include blind people should prefer one of the other
-providers, or offer another way to get an account.
+Without JavaScript the widget shows the image served by URL,
+`/captcha/image`, with a line that says to reload the page for another, and
+a link that opens the recording in a new tab. A browser that runs scripts
+skips both.
+
+The recording reads digits alone, since the voices the image library ships
+say nothing else. A visitor who can neither see the image nor hear the
+recording still needs another way in, such as the other providers or an
+account opened by hand.
 
 ## Change how it looks
 
@@ -179,21 +208,23 @@ The widget is `templates/captcha_image/widget.html`, with Bootstrap class
 names that the admin shell styles natively and the public theme styles
 itself. A product that wants other markup puts its own
 `captcha_image/widget.html` in `src/<product>/templates/`. It keeps the
-`data-captcha-*` attributes, which the script looks for, and posts the answer
-as `captcha`.
+`data-captcha-*` attributes, which the script looks for, keeps what
+`<noscript>` holds, and posts the answer as `captcha`.
 
 ## Special cases
 
-- One widget per page. Each widget drawn replaces the answer of the one
-  before it, so with two on a page only the last can be answered.
+- One widget per page. Each image or recording drawn replaces the answer of
+  the one before it, so with two widgets on a page only the last one asked
+  can be answered.
 - Single use depends on where the sessions live. With server-side sessions
   (`session_redis`, `session_filesystem`) a spent image is gone. With the
   default cookie session, a client can resend an old cookie together with an
   answer it already knows. `CAPTCHA_IMAGE_MAX_AGE` bounds how long that
   works.
 - A browser that restores a page from its back-forward cache would show an
-  image already spent. The script asks for a new one when that happens, and
-  a widget that had no image yet waits for its box to be selected.
+  image or offer a recording already spent. The script asks for a new one
+  when that happens, without playing it, and a widget that had nothing yet
+  waits for its box to be selected.
 
 ## Use it in a product
 
