@@ -275,8 +275,15 @@ splent feature:add splent_feature_captcha_image
 
 ```bash
 splent feature:test splent_feature_captcha_image
+splent feature:test splent_feature_captcha_image --e2e
 splent feature:contract splent_feature_captcha_image
 ```
+
+The end-to-end tests drive the product's sign-up page in Chrome, with
+JavaScript and without. The browser counts its own requests, so they check
+that the recording is asked for once however often it is replayed, and
+need nothing from the server but the page. A product whose sign-up draws no
+image captcha skips them.
 
 ## Release
 
