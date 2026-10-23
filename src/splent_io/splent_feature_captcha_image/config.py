@@ -15,17 +15,21 @@ To regenerate from source code: splent feature:inject-config splent_feature_capt
 import logging
 import os
 
-from splent_io.splent_feature_captcha_image.services import (
-    DEFAULT_FORMS,
-    DEFAULT_MAX_AGE,
-    KNOWN_FORMS,
-)
+from splent_io.splent_feature_captcha.config import SETTING as PROTECTED_FORMS
+from splent_io.splent_feature_captcha.config import parse_forms
+from splent_io.splent_feature_captcha.services import DEFAULT_FORMS
+from splent_io.splent_feature_captcha_image.services import DEFAULT_MAX_AGE
 from splent_io.splent_feature_captcha_image.throttle import (
     DEFAULT_MAX_IMAGES,
     DEFAULT_WINDOW_SECONDS,
 )
 
 logger = logging.getLogger(__name__)
+
+#: The setting this feature read the forms it checked from, before captcha
+#: owned that choice as CAPTCHA_PROTECTED_FORMS. 0.2 still hands it over to
+#: captcha, with a warning, and the next minor stops reading it.
+OLD_FORMS = "CAPTCHA_IMAGE_FORMS"
 
 
 def inject_config(app):
@@ -36,9 +40,6 @@ def inject_config(app):
             "CAPTCHA_IMAGE_MAX_AGE": _seconds(
                 os.getenv("CAPTCHA_IMAGE_MAX_AGE"), DEFAULT_MAX_AGE
             ),
-            # The forms whose submissions are checked. A form left out goes
-            # through without an answer, and its page draws no widget.
-            "CAPTCHA_IMAGE_FORMS": _forms(os.getenv("CAPTCHA_IMAGE_FORMS")),
             # How many images one address can have drawn per window. 0
             # turns the budget off.
             "CAPTCHA_IMAGE_MAX_IMAGES": _count(
@@ -49,6 +50,47 @@ def inject_config(app):
             ),
         }
     )
+    _hand_over_the_old_forms(app)
+
+
+def _hand_over_the_old_forms(app):
+    """Read CAPTCHA_IMAGE_FORMS, which a product may still set, as captcha's
+    CAPTCHA_PROTECTED_FORMS, and say it is obsolete.
+
+    product:env --merge writes captcha's default (the sign-up alone) into
+    the product's .env, so a CAPTCHA_PROTECTED_FORMS that holds that default
+    may well be no choice at all, and the old list wins over it. One that
+    holds anything else is the product's choice, and the old list is
+    ignored. A value the product's config.py chose wins over both, since
+    the framework keeps it over a feature's.
+    """
+    old = os.getenv(OLD_FORMS)
+    if old is None or not old.strip():
+        return
+    # captcha loads first and has read its setting already. Without it yet,
+    # the environment says what it will read.
+    current = app.config.get(PROTECTED_FORMS)
+    if current is None:
+        current = os.getenv(PROTECTED_FORMS) or None
+    if current is not None and parse_forms(current) != list(DEFAULT_FORMS):
+        logger.warning(
+            "%s is obsolete and ignored: %s chooses the forms the captcha "
+            "checks. Remove %s from the product's configuration.",
+            OLD_FORMS,
+            PROTECTED_FORMS,
+            OLD_FORMS,
+        )
+        return
+    forms = parse_forms(old, setting=OLD_FORMS)
+    logger.warning(
+        "%s is obsolete: captcha_image reads it as %s = %s for now, and stops "
+        "reading it in its next minor version. Name the forms in %s instead.",
+        OLD_FORMS,
+        PROTECTED_FORMS,
+        forms,
+        PROTECTED_FORMS,
+    )
+    app.config[PROTECTED_FORMS] = forms
 
 
 def _whole_number(value):
@@ -71,32 +113,3 @@ def _count(value, default: int) -> int:
     blank, negative or not a number."""
     number = _whole_number(value)
     return number if number is not None and number >= 0 else default
-
-
-def _forms(value) -> list[str]:
-    """The forms named in a comma separated list, in small letters.
-
-    Unset or blank means every form this feature knows, since a captcha
-    installed to protect nothing is more likely a typo than a wish. The
-    brackets and quotes of a list written as in pyproject.toml are dropped.
-    A name this feature does not know is kept, and logged, because it most
-    likely means a form the product expected to be checked is not.
-    """
-    if value is None:
-        return list(DEFAULT_FORMS)
-    names = []
-    for part in str(value).split(","):
-        name = part.strip().strip("[]\"' ").lower()
-        if name and name not in names:
-            names.append(name)
-    if not names:
-        return list(DEFAULT_FORMS)
-    unknown = [name for name in names if name not in KNOWN_FORMS]
-    if unknown:
-        logger.warning(
-            "CAPTCHA_IMAGE_FORMS names %s, which captcha_image does not check. "
-            "The forms it checks are %s.",
-            ", ".join(unknown),
-            ", ".join(KNOWN_FORMS),
-        )
-    return names

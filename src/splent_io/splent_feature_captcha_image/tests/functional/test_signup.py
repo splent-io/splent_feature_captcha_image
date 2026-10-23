@@ -2,9 +2,10 @@
 
 The port this feature replaces patched a mandatory field onto signup's form
 and drew its widget in a slot only another patch opened, so a product with
-the captcha and without that patch refused every sign-up. Now the widget
-fills signup's own signup.form_fields slot and the check listens to
-signup-submitting, which refuses with an explicit False.
+the captcha and without that patch refused every sign-up. Now captcha draws
+this provider's widget in signup's own signup.form_fields slot, and its
+check on signup-submitting asks this provider for the answer and refuses
+with an explicit False.
 
 The sign-up runs inside a product that decides things these tests must not
 depend on (fields other features ask for, a confirmation step, a longer
@@ -19,7 +20,7 @@ import pytest
 from splent_framework.db import db
 from splent_io.splent_feature_auth.models import User
 from splent_io.splent_feature_auth.services import EMAIL_CONFIRMATION_SERVICE
-from splent_io.splent_feature_captcha_image import signals as captcha_signals
+from splent_io.splent_feature_captcha import signals as captcha_signals
 from splent_io.splent_feature_captcha_image.services import (
     FIELD_NAME,
     TEXT_LENGTH,
@@ -51,6 +52,8 @@ def bare_signup(test_app, test_client, monkeypatch):
     # auth's defaults for the password policy.
     monkeypatch.setitem(test_app.config, "AUTH_PASSWORD_MIN_LENGTH", 8)
     monkeypatch.setitem(test_app.config, "AUTH_PASSWORD_CONFIRM", False)
+    # The sign-up asks for an answer, whatever the product chose.
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["signup"])
 
     # Every image this test draws shows ANSWER.
     monkeypatch.setattr(
@@ -59,11 +62,11 @@ def bare_signup(test_app, test_client, monkeypatch):
         lambda self, length=TEXT_LENGTH: ANSWER,
     )
 
-    # This feature's check, and nobody else's.
+    # captcha's check, and nobody else's.
     others = [
         receiver
         for receiver in signup_submitting.receivers_for(None)
-        if receiver is not captcha_signals.validate_captcha_signup
+        if receiver is not captcha_signals.check_signup
     ]
     for receiver in others:
         signup_submitting.disconnect(receiver)
@@ -93,10 +96,8 @@ def _end_of_the_form(html):
     return html.index("</form>", html.index('name="submit"'))
 
 
-def test_the_check_listens_to_signup_submitting():
-    assert captcha_signals.validate_captcha_signup in list(
-        signup_submitting.receivers_for(None)
-    )
+def test_captchas_check_listens_to_signup_submitting():
+    assert captcha_signals.check_signup in list(signup_submitting.receivers_for(None))
 
 
 def test_the_widget_is_inside_the_form_above_the_button(test_client):
@@ -236,12 +237,12 @@ def test_the_image_from_the_button_is_the_one_answered(test_client, monkeypatch)
     assert _account(test_client) is not None
 
 
-# ── A sign-up left out of CAPTCHA_IMAGE_FORMS ───────────────────────────────
+# ── A sign-up left out of CAPTCHA_PROTECTED_FORMS ───────────────────────────
 
 
 @pytest.fixture
 def signup_not_checked(test_app, monkeypatch):
-    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["contact"])
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["contact"])
 
 
 def test_a_sign_up_that_is_not_checked_draws_no_widget(test_client, signup_not_checked):

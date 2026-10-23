@@ -1,4 +1,4 @@
-"""The budget of images per address, and where the widget is wanted.
+"""The budget of images per address.
 
 These run on a bare Flask app, with the count replaced where it matters.
 tests/functional/test_generate.py runs the real count, in the product's
@@ -9,15 +9,13 @@ import logging
 import types
 
 import pytest
-from flask import Blueprint, Flask, session
+from flask import Flask, session
 
 from splent_io.splent_feature_captcha_image import throttle
 from splent_io.splent_feature_captcha_image.services import (
     DATA_URI_PREFIX,
     SESSION_KEY,
     ImageCaptchaService,
-    form_drawn_for,
-    wanted_here,
 )
 
 
@@ -25,10 +23,6 @@ from splent_io.splent_feature_captcha_image.services import (
 def app():
     app = Flask(__name__)
     app.secret_key = "a secret for the unit tests"
-    for name in ("signup", "contact", "careers", "post"):
-        blueprint = Blueprint(name, __name__)
-        blueprint.add_url_rule(f"/{name}", name, lambda: "")
-        app.register_blueprint(blueprint)
     return app
 
 
@@ -131,70 +125,3 @@ def test_the_budget_is_read_from_the_app(app, monkeypatch):
         throttle._budget()
 
     assert (shared.max_attempts, shared.window_seconds) == (7, 90)
-
-
-# ── Where the widget is wanted ──────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("form", ["signup", "contact", "careers"])
-def test_the_page_of_a_form_left_out_draws_no_widget(app, form):
-    app.config["CAPTCHA_IMAGE_FORMS"] = ["comment"]
-
-    with app.test_request_context(f"/{form}"):
-        assert wanted_here() is False
-
-
-@pytest.mark.parametrize("form", ["signup", "contact", "careers"])
-def test_the_page_of_a_form_that_is_checked_draws_it(app, form):
-    app.config["CAPTCHA_IMAGE_FORMS"] = [form]
-
-    with app.test_request_context(f"/{form}"):
-        assert wanted_here() is True
-
-
-@pytest.mark.parametrize("path", ["/post", "/nowhere"])
-def test_a_form_of_the_products_own_draws_it_anywhere(app, path):
-    app.config["CAPTCHA_IMAGE_FORMS"] = ["signup"]
-
-    with app.test_request_context(path):
-        assert wanted_here() is True
-        assert wanted_here("home/index.html") is True
-
-
-@pytest.mark.parametrize(
-    "template, form",
-    [
-        ("comments/thread.html", "comment"),
-        ("contact/index.html", "contact"),
-        ("careers/index.html", "careers"),
-        ("signup/index.html", "signup"),
-    ],
-)
-def test_the_template_that_draws_the_widget_names_its_form(app, template, form):
-    with app.test_request_context("/post"):
-        assert form_drawn_for(template) == form
-
-
-def test_a_comment_thread_left_out_draws_no_widget_on_any_page(app):
-    """The thread sits on other features' pages (a post, a project)."""
-    app.config["CAPTCHA_IMAGE_FORMS"] = ["signup", "contact", "careers"]
-
-    for path in ("/post", "/nowhere", "/contact"):
-        with app.test_request_context(path):
-            assert wanted_here("comments/thread.html") is False
-
-
-def test_a_comment_thread_that_is_checked_draws_it(app):
-    app.config["CAPTCHA_IMAGE_FORMS"] = ["comment"]
-
-    with app.test_request_context("/post"):
-        assert wanted_here("comments/thread.html") is True
-
-
-def test_the_template_wins_over_the_page(app):
-    """A comment thread on the contact page is still a comment form."""
-    app.config["CAPTCHA_IMAGE_FORMS"] = ["contact"]
-
-    with app.test_request_context("/contact"):
-        assert wanted_here("comments/thread.html") is False
-        assert wanted_here() is True

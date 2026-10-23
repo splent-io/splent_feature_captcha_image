@@ -1,8 +1,8 @@
 """The widget, and how a form that wants a captcha gets it.
 
-captcha_image is one of the providers of CaptchaService, next to recaptcha
-and cloudflare. A form draws whichever is installed with captcha_widget(),
-so the image captcha has to answer the same calls.
+captcha_image is one of the providers of captcha, next to recaptcha and
+cloudflare. A form draws whichever is installed with captcha's
+captcha_widget(), so the image captcha has to answer the same calls.
 """
 
 import re
@@ -13,7 +13,8 @@ from jinja2 import DictLoader
 
 from splent_framework.hooks.template_hooks import get_template_hooks
 from splent_framework.services.service_locator import get_service_class
-from splent_io.splent_feature_captcha_image import inject_context_vars, throttle
+from splent_io.splent_feature_captcha import inject_context_vars
+from splent_io.splent_feature_captcha_image import throttle
 from splent_io.splent_feature_captcha_image.hooks import captcha_image_scripts
 from splent_io.splent_feature_captcha_image.services import (
     DATA_URI_PREFIX,
@@ -21,6 +22,13 @@ from splent_io.splent_feature_captcha_image.services import (
     SESSION_KEY,
     ImageCaptchaService,
 )
+
+
+@pytest.fixture(autouse=True)
+def signup_protected(test_app, monkeypatch):
+    """The sign-up asks for an answer, whatever the product chose. A test
+    that wants other forms says so."""
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["signup"])
 
 
 @pytest.fixture
@@ -33,7 +41,7 @@ def test_it_is_the_registered_captcha_service(test_app):
     assert get_service_class(test_app, "CaptchaService") is ImageCaptchaService
 
 
-def test_templates_get_the_generic_captcha_helpers(test_app):
+def test_captchas_helpers_draw_this_widget(test_app):
     with test_app.test_request_context():
         helpers = inject_context_vars(test_app)
 
@@ -211,7 +219,7 @@ def test_the_script_knows_what_to_say_on_a_429(widget):
 def test_the_helper_draws_nothing_on_the_page_of_a_form_left_out(test_app, monkeypatch):
     if "signup" not in test_app.blueprints:
         pytest.skip("the product has no sign-up page")
-    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["contact"])
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["contact"])
 
     with test_app.test_request_context("/signup/"):
         helpers = inject_context_vars(test_app)
@@ -243,18 +251,18 @@ def _render(test_app, template, path="/"):
 
 
 def test_a_comment_thread_left_out_draws_nothing(test_app, monkeypatch, counted):
-    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["signup"])
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["signup"])
 
     assert _render(test_app, "comments/thread.html").strip() == ""
 
 
 def test_a_comment_thread_that_is_checked_draws_the_widget(test_app, monkeypatch):
-    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["comment"])
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["comment"])
 
     assert "data-captcha-widget" in _render(test_app, "comments/thread.html")
 
 
 def test_a_form_of_the_products_own_draws_the_widget(test_app, monkeypatch):
-    monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_FORMS", ["signup"])
+    monkeypatch.setitem(test_app.config, "CAPTCHA_PROTECTED_FORMS", ["signup"])
 
     assert "data-captcha-widget" in _render(test_app, "home/index.html")

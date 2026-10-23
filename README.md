@@ -7,10 +7,15 @@ characters and types them back. It needs no keys, no account with anybody and
 no request to a third party, so it works offline, behind a firewall and in
 development without any setup.
 
-It is one of the three providers of `CaptchaService`, next to
+It is one of the three providers of `splent_feature_captcha`, next to
 `splent_feature_recaptcha` (Google reCAPTCHA) and `splent_feature_cloudflare`
-(Turnstile). A product installs one of them. They answer the same calls, so a
-form that asks for a captcha works with whichever is installed.
+(Turnstile). A product installs `captcha` and one of them.
+`ImageCaptchaService` implements captcha's `CaptchaService` and registers
+through it, and captcha does the rest, the same for every provider: it
+decides which forms ask for an answer (`CAPTCHA_PROTECTED_FORMS`, the
+sign-up alone by default), draws this widget in them and asks `verify()`
+for the answer they post as `captcha`. See captcha's README for the forms it
+can protect.
 
 A SPLENT feature is a Python package that a product composes with others.
 Its models, routes, services, templates and hooks are registered when the
@@ -18,40 +23,36 @@ product starts. What this feature provides and requires is listed in the
 `[tool.splent.contract]` section of `pyproject.toml`, which
 `splent feature:contract --write` keeps in sync with the source.
 
-## The forms it protects
+## Upgrading from 0.1
 
-It protects every form below that the product installs and names in
-`CAPTCHA_IMAGE_FORMS` (all four by default), and none of them is required.
-
-| Form | Its name in `CAPTCHA_IMAGE_FORMS` | Where the widget is drawn | The check |
-|---|---|---|---|
-| Sign-up (`signup`) | `signup` | This feature fills the `signup.form_fields` slot | `signup-submitting` |
-| Contact (`contact`) | `contact` | The form calls `captcha_widget()` | `contact-submitting` |
-| Comments (`comments`) | `comment` | The form calls `captcha_widget()` | `comment-submitting` |
-| Careers (`careers`) | `careers` | The form calls `captcha_widget()` | `careers-submitting` |
-
-A check returns `False` unless the posted answer matches the image drawn for
-the visitor's session, and the form then refuses the submission. A form whose
-feature is not installed never sends its signal, and its check never runs.
-
-Protecting the sign-up needs the signup released with this version, the
-first that opens the `signup.form_fields` slot and sends `signup-submitting`.
-An older signup (0.2.0 and before) has neither, so its form draws no widget
-and every sign-up goes through unchecked. Nothing in the log says so, since
-nothing is ever asked of this feature.
-
-A form left out of `CAPTCHA_IMAGE_FORMS` is not checked. Its check returns
-`None`, which lets the submission through, and it leaves the image drawn for
-another form answerable. Its widget is not drawn either. The comment thread
-sits on other features' pages (a post, a project), so `captcha_widget()`
-tells it apart by the template that calls it, `comments/thread.html`. A form
-of the product's own draws the widget whatever the setting says.
+0.1 chose the forms itself, with `CAPTCHA_IMAGE_FORMS` (all four it knew by
+default), connected its own checks to their signals and filled signup's
+slot. Now captcha does all of that for every provider, and its setting is
+`CAPTCHA_PROTECTED_FORMS`, which can also name the login and the request
+for a reset link. Its default is the sign-up alone.
 
 ```toml
 [tool.splent.config]
-# Only the sign-up asks for an answer.
-CAPTCHA_IMAGE_FORMS = ["signup"]
+# What CAPTCHA_IMAGE_FORMS = ["signup", "contact"] said before.
+CAPTCHA_PROTECTED_FORMS = ["signup", "contact"]
 ```
+
+The product installs `splent_feature_captcha` too, which captcha_image now
+requires, and lists it first.
+
+`CAPTCHA_IMAGE_FORMS` is obsolete. While a product still sets it, this
+version reads it as `CAPTCHA_PROTECTED_FORMS` and the log says so when the
+product starts. The next minor version stops reading it.
+
+| `CAPTCHA_IMAGE_FORMS` | `CAPTCHA_PROTECTED_FORMS` | The forms checked |
+|---|---|---|
+| Not set, or blank | Anything | `CAPTCHA_PROTECTED_FORMS` |
+| Set | Not set, or captcha's default (`signup`) | `CAPTCHA_IMAGE_FORMS`, with a warning |
+| Set | Any other list | `CAPTCHA_PROTECTED_FORMS`, and the log says the old one is ignored |
+
+captcha's default counts as no choice because `product:env --merge` writes
+it into every product's `.env`. A value the product's `config.py` chose
+wins over both, as the framework keeps it over a feature's.
 
 ## How an answer is checked
 
@@ -60,8 +61,8 @@ CAPTCHA_IMAGE_FORMS = ["signup"]
    session keeps an HMAC of its text, keyed with `SECRET_KEY`, and the time
    it was drawn. The text itself is never stored.
 2. The visitor types the characters in the box, in capitals or not.
-3. On submit, the check takes the stored answer out of the session and
-   compares it with what was typed.
+3. On submit, captcha's check asks `verify()`, which takes the stored
+   answer out of the session and compares it with what was typed.
 
 | Case | Result |
 |---|---|
@@ -81,7 +82,6 @@ be answered.
 | Setting | Default | What it does |
 |---|---|---|
 | `CAPTCHA_IMAGE_MAX_AGE` | `600` | Seconds an image can be answered after it was drawn. A value that is not a positive whole number falls back to the default |
-| `CAPTCHA_IMAGE_FORMS` | `["signup", "contact", "comment", "careers"]` | The forms whose submissions are checked, by the name of their signal. Blank means all four, and a name the feature does not know is logged |
 | `CAPTCHA_IMAGE_MAX_IMAGES` | `300` | Images one address can have drawn per window, counting the widget's first image and every "New image". `0` turns the budget off |
 | `CAPTCHA_IMAGE_WINDOW_SECONDS` | `600` | The window that budget is counted over |
 
@@ -127,23 +127,11 @@ or none, images are drawn without a budget and the log says so once.
 
 ## Draw it on a form of your own
 
-A template calls the two helpers every captcha provider gives it, and a check
-listens to the form's submitting signal.
-
-```html
-<form method="post">
-  ...
-  {% if captcha_widget is defined %}
-    {{ captcha_script() }}
-    {{ captcha_widget() }}
-  {% endif %}
-  <button type="submit">Send</button>
-</form>
-```
-
-`captcha_script()` returns nothing with this provider, because the layout's
-`layout.scripts` slot already loads `assets/js/captcha_image.js`. The call is
-still worth keeping, since recaptcha and cloudflare need it.
+A template calls captcha's two helpers, which draw whichever provider is
+installed, as captcha's README shows. `captcha_script()` returns nothing
+with this provider, because the layout's `layout.scripts` slot already
+loads `assets/js/captcha_image.js`. The call is still worth keeping, since
+recaptcha and cloudflare need it.
 
 The widget posts its answer as `captcha`. A route that checks it itself goes
 through the service locator, so it keeps working with the other providers.
@@ -154,7 +142,7 @@ from splent_framework.services.service_locator import service_proxy
 
 captcha = service_proxy("CaptchaService")
 
-if not captcha.verify(request.form.get("captcha"), request.remote_addr):
+if not captcha.verify(captcha.token_from(request.form), request.remote_addr):
     ...
 ```
 
@@ -210,6 +198,7 @@ as `captcha`.
 ## Use it in a product
 
 ```bash
+splent feature:add splent_feature_captcha
 splent feature:add splent_feature_captcha_image
 ```
 
@@ -223,7 +212,7 @@ splent feature:contract splent_feature_captcha_image
 ## Release
 
 ```bash
-splent feature:release splent_feature_captcha_image --dry-run --bump patch
+splent feature:release splent_feature_captcha_image --dry-run --bump minor
 splent feature:release splent_feature_captcha_image
 ```
 

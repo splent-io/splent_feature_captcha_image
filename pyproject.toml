@@ -36,7 +36,7 @@ cli_version = "1.35.0"
 # and provides.routes_manual (routes built from configuration at
 # registration time, which have no literal path to find in source).
 [tool.splent.contract]
-description = "An image captcha the product draws itself, with no keys and no third party, for the sign-up, contact, comment and careers forms"
+description = "An image captcha the product draws itself, with no keys and no third party, as the provider of captcha"
 archetype = "light"
 category = "security"
 tags = ["captcha", "anti-spam", "forms"]
@@ -46,23 +46,23 @@ routes     = ["/captcha/generate"]
 blueprints = ["captcha_image_bp"]
 models     = []
 commands   = []
-hooks      = ["layout.scripts", "signup.form_fields"]
-services   = ["CaptchaService"]
+hooks      = ["layout.scripts"]
+services   = ["ImageCaptchaService"]
 signals    = []
 translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
-features = []
-features_optional = ["auth", "careers", "comments", "contact", "signup"]
-env_vars = ["CAPTCHA_IMAGE_FORMS", "CAPTCHA_IMAGE_MAX_AGE", "CAPTCHA_IMAGE_MAX_IMAGES", "CAPTCHA_IMAGE_WINDOW_SECONDS"]
-signals  = ["careers-submitting", "comment-submitting", "contact-submitting", "signup-submitting"]
+features = ["captcha"]
+features_optional = ["auth"]
+env_vars = ["CAPTCHA_IMAGE_MAX_AGE", "CAPTCHA_IMAGE_MAX_IMAGES", "CAPTCHA_IMAGE_WINDOW_SECONDS"]
+signals  = []
 
 [tool.splent.contract.extensible]
-services  = ["CaptchaService"]
+services  = ["ImageCaptchaService"]
 templates = ["captcha_image/widget.html"]
 models    = []
-hooks     = ["layout.scripts", "signup.form_fields"]
+hooks     = ["layout.scripts"]
 routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────────
@@ -86,11 +86,11 @@ routes    = true
 # old session cookie. A value that is not a positive whole number falls back
 # to 600.
 CAPTCHA_IMAGE_MAX_AGE = 600
-# The forms whose submissions are checked, by the name of their signal:
-# signup, contact, comment and careers. A form left out goes through without
-# an answer, and its widget is not drawn, the comment thread's included.
-# Blank means all four.
-CAPTCHA_IMAGE_FORMS = ["signup", "contact", "comment", "careers"]
+# The forms that ask for an answer are captcha's choice now,
+# CAPTCHA_PROTECTED_FORMS. CAPTCHA_IMAGE_FORMS, which chose them before, is
+# not declared here any more, so no merge writes it again. While a product
+# still sets it, it is read as CAPTCHA_PROTECTED_FORMS with a warning, until
+# the next minor version.
 # How many images one address can have drawn in CAPTCHA_IMAGE_WINDOW_SECONDS,
 # counting the widget's first image and every "New image". Past it
 # /captcha/generate answers 429 and the widget says why. It is far
