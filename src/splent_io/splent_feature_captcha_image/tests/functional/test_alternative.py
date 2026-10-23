@@ -27,6 +27,8 @@ from splent_io.splent_feature_captcha_image.services import (
 
 DIGITS = "482913"
 LETTERS = "XK7Q2M"
+# Bootstrap's display utilities: d-block, d-md-flex, d-print-none...
+DISPLAY_UTILITY = re.compile(r"d(-[a-z]+)?-[a-z-]+")
 
 # A new address for each account the tests open.
 _emails = (f"listener{n}" for n in itertools.count())
@@ -181,6 +183,20 @@ def test_the_widget_offers_to_listen_instead(test_client):
     audio_id = re.search(r'aria-controls="([^"]+)"', button.group(0)).group(1)
     assert re.search(rf'<audio[^>]*id="{audio_id}"[^>]*controls', widget, re.S)
     assert 'data-captcha-audio-url="/captcha/audio"' in widget
+
+
+def test_what_starts_hidden_stays_hidden_in_a_bootstrap_page(test_client):
+    """Bootstrap's display utilities are !important and come after its
+    [hidden] rule, so an element drawn hidden with one of them shows anyway.
+    The player did: an empty recording sat under every sign-up's image."""
+    widget = _widget(test_client)
+    hidden = re.findall(r"<(?:img|span|button|audio)\b[^>]*\bhidden\b[^>]*>", widget)
+
+    assert any("data-captcha-audio" in tag for tag in hidden)
+    for tag in hidden:
+        classes = re.search(r'class="([^"]*)"', tag)
+        names = classes.group(1).split() if classes else []
+        assert not [name for name in names if DISPLAY_UTILITY.fullmatch(name)], tag
 
 
 def test_without_javascript_the_recording_is_downloaded(test_client):

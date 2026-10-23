@@ -23,7 +23,13 @@
 
    Past the visitor's budget of images (CAPTCHA_IMAGE_MAX_IMAGES) the
    picture stays hidden and the status line says why, and the box or the
-   button can fetch one once the budget allows it. #}
+   button can fetch one once the budget allows it.
+
+   What starts hidden carries no display utility (d-block, d-flex...).
+   Bootstrap marks those !important and declares them after [hidden], so
+   one of them would show the element whatever its hidden attribute says:
+   the empty player did, on every sign-up of a Bootstrap shell. The player
+   takes the whole width instead, which puts it on a line of its own. #}
 <div class="captcha-image form-field mb-3"
      role="group"
      aria-labelledby="{{ widget_id }}-title"
@@ -69,7 +75,7 @@
         {% endif %}
     </div>
     {% if audio_url %}
-    <audio id="{{ widget_id }}-audio" class="d-block mb-2" controls hidden data-captcha-audio></audio>
+    <audio id="{{ widget_id }}-audio" class="w-100 mb-2" controls hidden data-captcha-audio></audio>
     {% endif %}
     <label for="{{ widget_id }}" class="form-label">{% if audio_url %}{{ _('Characters in the image, or digits you hear') }}{% else %}{{ _('Characters in the image') }}{% endif %}</label>
     <input type="text"
