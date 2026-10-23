@@ -98,7 +98,7 @@ answered.
 | `CAPTCHA_IMAGE_MAX_AGE` | `600` | Seconds an image can be answered after it was drawn. A value that is not a positive whole number falls back to the default |
 | `CAPTCHA_IMAGE_MAX_IMAGES` | `300` | Images one address can have drawn per window, counting the widget's first image, every "New image" and every recording. `0` turns the budget off |
 | `CAPTCHA_IMAGE_WINDOW_SECONDS` | `600` | The window that budget is counted over |
-| `CAPTCHA_IMAGE_ALTERNATIVE` | `"audio"` | What the widget offers to a visitor who cannot see the image. `"audio"` reads a few digits out, `"none"` offers nothing. A word it does not know falls back to `"audio"`, and is logged |
+| `CAPTCHA_IMAGE_ALTERNATIVE` | `"audio"` | What the widget offers to a visitor who cannot see the image. `"audio"` reads a few digits out, `"none"` offers nothing. A word it does not know falls back to `"audio"`, and is logged. See [The recording is the weaker check](#the-recording-is-the-weaker-check) |
 
 ```toml
 [tool.splent.config]
@@ -215,9 +215,29 @@ request draws new digits. The visitor's player replays the file as often
 as needed. A browser that runs scripts skips both.
 
 The recording reads digits alone, since the voices the image library ships
-say nothing else. A visitor who can neither see the image nor hear the
-recording still needs another way in, such as the other providers or an
-account opened by hand.
+say nothing else, and reads them in English, whatever the language of the
+page. The Spanish texts of the widget say so. A visitor who can neither see
+the image nor hear the recording still needs another way in, such as the
+other providers or an account opened by hand.
+
+### The recording is the weaker check
+
+A bot can press "Listen instead" as well as a person can, and the recording
+is easier for it than the image:
+
+- six digits out of ten have a million answers, where six characters out of
+  the image's 32 have about a billion;
+- the voices are the fixed ones the library ships, which speech recognition
+  transcribes well, while the image is drawn anew each time.
+
+So with the default, `"audio"`, the captcha is about as strong as its
+recording. It is still the default because without it whoever cannot see
+the image is shut out (WCAG 1.1.1), and a captcha installed on a sign-up is
+first of all a form people must be able to fill in. What bounds a bot is
+the same for both: one attempt per challenge and the budget of images and
+recordings per address. A product whose forms draw more bots than it can
+take sets `"none"` only when the people it shuts out have another way in
+(uvlhub's sign-up with GitHub or ORCID, say), or installs another provider.
 
 ## Change how it looks
 

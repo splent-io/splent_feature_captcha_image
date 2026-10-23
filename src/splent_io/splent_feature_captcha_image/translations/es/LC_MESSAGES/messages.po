@@ -33,7 +33,9 @@ msgstr "Ya tienes una imagen nueva."
 
 #: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:34
 msgid "The recording is ready. Type the digits you hear."
-msgstr "La grabación está lista. Escribe las cifras que oigas."
+msgstr ""
+"La grabación está lista. Escribe las cifras que oigas, que se leen en "
+"inglés."
 
 #: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:35
 msgid "Could not load a new image. Please try again."
@@ -58,7 +60,7 @@ msgstr "Recarga la página para ver otra imagen."
 
 #: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:55
 msgid "Download digits read out instead"
-msgstr "Descargar en su lugar unas cifras leídas"
+msgstr "Descargar en su lugar unas cifras leídas en inglés"
 
 #: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:62
 msgid "New image"
@@ -86,5 +88,5 @@ msgstr ""
 
 #: src/splent_io/splent_feature_captcha_image/templates/captcha_image/widget.html:87
 msgid "If you cannot see it, listen to digits instead."
-msgstr "Si no puedes verla, escucha unas cifras en su lugar."
+msgstr "Si no puedes verla, escucha en su lugar unas cifras leídas en inglés."
 
