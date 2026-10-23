@@ -39,7 +39,11 @@ CAPTCHA_PROTECTED_FORMS = ["signup", "contact"]
 ```
 
 The product installs `splent_feature_captcha` too, which captcha_image now
-requires, and lists it first.
+requires, and lists it first, in the same change that upgrades
+captcha_image. captcha added next to captcha_image 0.1 leaves the forms to
+it, as before, and the log says to upgrade it. On the first request
+captcha's log also names any form in `CAPTCHA_PROTECTED_FORMS` the product
+does not have.
 
 `CAPTCHA_IMAGE_FORMS` is obsolete. While a product still sets it, this
 version reads it as `CAPTCHA_PROTECTED_FORMS` and the log says so when the
