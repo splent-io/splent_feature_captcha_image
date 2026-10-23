@@ -1,8 +1,8 @@
 """Template hooks for splent_feature_captcha_image.
 
-- layout.scripts: the script that fetches the widget's images, the first
+- layout.scripts: the script that loads the widget's images, the first
   when the visitor focuses the answer box and another for each press of
-  "New image".
+  "New image", and fetches the recording for "Listen instead".
 
 The widget itself is drawn by captcha, in the slots of the forms it
 protects and through captcha_widget(), whichever provider is installed.

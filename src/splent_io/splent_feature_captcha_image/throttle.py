@@ -1,8 +1,8 @@
 """The budget of images one address can have drawn in a window.
 
-Neither the widget nor /captcha/generate asks who the visitor is, and every
-image costs a few milliseconds of drawing and a write to the visitor's
-session. Without a budget one client could keep a worker busy drawing and,
+Neither the widget nor /captcha/image and /captcha/audio ask who the visitor
+is, and every image or recording costs a few milliseconds of drawing and a
+write to the visitor's session. Without a budget one client could keep a worker busy drawing and,
 with server-side sessions, fill their store with sessions it never comes back
 to.
 

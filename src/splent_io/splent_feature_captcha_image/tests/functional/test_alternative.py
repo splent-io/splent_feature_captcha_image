@@ -4,11 +4,11 @@ An image captcha alone shuts out a visitor who cannot see it, and one that
 needs JavaScript to show its image shuts out a browser without it. The
 widget now offers a few digits read out (/captcha/audio), typed in the same
 box, unless the product sets CAPTCHA_IMAGE_ALTERNATIVE to "none", and
-without JavaScript it shows the image served by URL (/captcha/image) and
-links to the recording.
+without JavaScript it shows the image by URL (/captcha/image) with the page
+and a link that downloads the recording.
 
-Both draw a new answer, as /captcha/generate does, from the same budget of
-images per address. Whatever was drawn last is the one to answer.
+The recording draws a new answer, as a new image does, from the same budget
+of images per address. Whatever was drawn last is the one to answer.
 """
 
 import itertools
@@ -81,22 +81,7 @@ def _answers(test_client, typed):
         return ImageCaptchaService().verify(typed)
 
 
-# ── /captcha/image, for a browser without JavaScript ────────────────────────
-
-
-def test_the_image_is_served_as_a_png(test_client):
-    response = test_client.get("/captcha/image")
-
-    assert response.status_code == 200
-    assert response.mimetype == "image/png"
-    assert response.data.startswith(b"\x89PNG")
-    assert "no-store" in response.headers["Cache-Control"]
-
-
-def test_the_image_served_by_url_is_the_one_answered(test_client):
-    test_client.get("/captcha/image")
-
-    assert _answers(test_client, LETTERS.lower()) is True
+# ── Without JavaScript ──────────────────────────────────────────────────────
 
 
 def test_without_javascript_the_widget_shows_the_image_by_url(test_client):
@@ -108,14 +93,9 @@ def test_without_javascript_the_widget_shows_the_image_by_url(test_client):
     assert re.search(r'\balt="[^"]+"', image)
 
 
-def test_the_image_by_url_spends_the_budget_too(test_client, budget):
-    budget(1)
-    assert test_client.get("/captcha/image").status_code == 200
-
-    response = test_client.get("/captcha/image")
-
-    assert response.status_code == 429
-    assert response.headers["Retry-After"]
+def test_the_script_and_noscript_ask_the_same_address(test_client):
+    """One route for the image, whether a script or the page loads it."""
+    assert 'data-captcha-url="/captcha/image"' in _widget(test_client)
 
 
 # ── /captcha/audio, for a visitor who cannot see the image ──────────────────
@@ -138,7 +118,7 @@ def test_the_digits_heard_are_the_answer(test_client):
 
 
 def test_the_recording_replaces_the_answer_of_the_image(test_client):
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
     test_client.get("/captcha/audio")
 
     assert _answers(test_client, LETTERS) is False
@@ -146,7 +126,7 @@ def test_the_recording_replaces_the_answer_of_the_image(test_client):
 
 def test_a_new_image_replaces_the_answer_of_the_recording(test_client):
     test_client.get("/captcha/audio")
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
 
     assert _answers(test_client, DIGITS) is False
 
@@ -163,7 +143,7 @@ def test_the_recording_spends_the_budget_of_images(test_client, budget, monkeypa
 
 def test_past_the_budget_no_recording_is_drawn(test_client, budget):
     budget(1)
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
     before = _stored(test_client)
 
     response = test_client.get("/captcha/audio")
@@ -174,6 +154,20 @@ def test_past_the_budget_no_recording_is_drawn(test_client, budget):
 
 def test_a_product_can_turn_the_recording_off(test_client, no_alternative):
     assert test_client.get("/captcha/audio").status_code == 404
+    assert test_client.head("/captcha/audio").status_code == 404
+
+
+def test_head_draws_no_recording(test_client):
+    """A link checker that follows the link <noscript> holds must not
+    replace the answer on the page."""
+    test_client.get("/captcha/image")
+    before = _stored(test_client)
+
+    response = test_client.head("/captcha/audio")
+
+    assert response.status_code == 200
+    assert response.mimetype == "audio/wav"
+    assert _stored(test_client) == before
 
 
 # ── The widget ──────────────────────────────────────────────────────────────
@@ -189,10 +183,16 @@ def test_the_widget_offers_to_listen_instead(test_client):
     assert 'data-captcha-audio-url="/captcha/audio"' in widget
 
 
-def test_without_javascript_the_recording_is_a_link(test_client):
+def test_without_javascript_the_recording_is_downloaded(test_client):
+    """The browser's own player, on a page of its own, would ask the route
+    again to replay or seek, and get new digits. A download is asked for
+    once, and the visitor's player replays it from the file."""
     noscript = re.search(r"<noscript>(.*?)</noscript>", _widget(test_client), re.S)
 
-    assert 'href="/captcha/audio"' in noscript.group(1)
+    link = re.search(r'<a[^>]*href="/captcha/audio"[^>]*>', noscript.group(1))
+    assert link
+    assert re.search(r'\bdownload="[^"]+\.wav"', link.group(0))
+    assert "target=" not in link.group(0)
 
 
 def test_the_box_says_digits_heard_are_typed_in_it(test_client):
@@ -269,11 +269,11 @@ def _account(test_client, email):
     "drawn, typed, opens",
     [
         (("/captcha/audio",), DIGITS, True),
-        (("/captcha/generate", "/captcha/audio"), DIGITS, True),
-        (("/captcha/audio", "/captcha/generate"), DIGITS, False),
+        (("/captcha/image", "/captcha/audio"), DIGITS, True),
+        (("/captcha/audio", "/captcha/image"), DIGITS, False),
         (("/captcha/image",), LETTERS, True),
     ],
-    ids=["heard", "heard after an image", "image after hearing", "no javascript"],
+    ids=["heard", "heard after an image", "image after hearing", "seen"],
 )
 def test_the_last_thing_drawn_is_the_one_answered(
     test_client, bare_signup, drawn, typed, opens

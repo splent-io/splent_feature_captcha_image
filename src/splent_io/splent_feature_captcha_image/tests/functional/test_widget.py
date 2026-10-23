@@ -17,7 +17,6 @@ from splent_io.splent_feature_captcha import inject_context_vars
 from splent_io.splent_feature_captcha_image import throttle
 from splent_io.splent_feature_captcha_image.hooks import captcha_image_scripts
 from splent_io.splent_feature_captcha_image.services import (
-    DATA_URI_PREFIX,
     FIELD_NAME,
     SESSION_KEY,
     ImageCaptchaService,
@@ -50,10 +49,10 @@ def test_captchas_helpers_draw_this_widget(test_app):
 
 
 def test_the_widget_comes_without_an_image(widget):
-    """The script fetches the first one when the visitor focuses the box."""
+    """The script loads the first one when the visitor focuses the box."""
     image = re.search(r"<img[^>]*>", widget, re.S).group(0)
 
-    assert DATA_URI_PREFIX not in widget
+    assert "data:image" not in widget
     assert "src=" not in image
     assert re.search(r"\shidden\b", image)
     assert "data-captcha-url=" in widget
@@ -100,17 +99,36 @@ def test_page_views_leave_the_whole_budget_to_the_form(
     for _ in range(3):
         assert test_client.get("/signup/").status_code == 200
 
-    assert test_client.get("/captcha/generate").status_code == 200
+    assert test_client.get("/captcha/image").status_code == 200
 
 
-def test_the_script_fetches_the_first_image_when_the_box_is_focused(test_client):
+def _script(test_client):
     with test_client.application.test_request_context():
         src = re.search(r'src="([^"]+)"', captcha_image_scripts()).group(1)
+    return test_client.get(src).get_data(as_text=True)
 
-    script = test_client.get(src).get_data(as_text=True)
+
+def test_the_script_loads_the_first_image_when_the_box_is_focused(test_client):
+    script = _script(test_client)
 
     assert 'addEventListener("focus"' in script
     assert "data-captcha-url" in script
+
+
+def test_the_script_loads_the_image_by_url_not_as_a_data_uri(test_client):
+    """A Content-Security-Policy then needs no data: images."""
+    script = _script(test_client)
+
+    assert "new Image()" in script
+    assert "data:image" not in script
+
+
+def test_the_script_asks_with_head_why_an_image_did_not_arrive(test_client):
+    """An image cannot tell a spent budget (429) from a failure."""
+    script = _script(test_client)
+
+    assert 'method: "HEAD"' in script
+    assert "data-captcha-limited" in script
 
 
 def test_the_box_has_a_label(widget):
@@ -189,7 +207,7 @@ def test_the_script_is_served_from_the_features_assets(test_client):
 
 def _spend_the_budget(test_client, test_app, monkeypatch):
     monkeypatch.setitem(test_app.config, "CAPTCHA_IMAGE_MAX_IMAGES", 1)
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
 
 
 def test_past_the_budget_the_page_still_renders(test_client, test_app, monkeypatch):
@@ -204,7 +222,7 @@ def test_past_the_budget_the_page_still_renders(test_client, test_app, monkeypat
 
     assert response.status_code == 200
     assert "data-captcha-widget" in response.get_data(as_text=True)
-    assert test_client.get("/captcha/generate").status_code == 429
+    assert test_client.get("/captcha/image").status_code == 429
     with test_client.session_transaction() as stored:
         assert stored.get(SESSION_KEY) == before
 

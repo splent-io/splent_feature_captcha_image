@@ -84,9 +84,9 @@ def _account(test_client, email=EMAIL):
 
 def _open_the_form(test_client):
     """View the sign-up page and focus the answer box, which is when the
-    widget's script fetches the first image."""
+    widget's script loads the first image."""
     html = test_client.get("/signup/").get_data(as_text=True)
-    assert test_client.get("/captcha/generate").status_code == 200
+    assert test_client.get("/captcha/image").status_code == 200
     return html
 
 
@@ -150,7 +150,7 @@ def test_the_new_image_after_a_refusal_can_be_answered(test_client):
     _open_the_form(test_client)
     test_client.post("/signup/", data={**FORM, FIELD_NAME: "ABCDEF"})
     # The page that comes back has no image until the box is focused.
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
 
     test_client.post("/signup/", data={**FORM, FIELD_NAME: ANSWER})
 
@@ -213,7 +213,7 @@ def test_a_new_image_from_the_button_replaces_the_one_on_the_page(
         lambda self, length=TEXT_LENGTH: next(texts),
     )
     _open_the_form(test_client)
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
 
     response = test_client.post("/signup/", data={**FORM, FIELD_NAME: "AAAAAA"})
 
@@ -230,7 +230,7 @@ def test_the_image_from_the_button_is_the_one_answered(test_client, monkeypatch)
         lambda self, length=TEXT_LENGTH: next(texts),
     )
     _open_the_form(test_client)
-    test_client.get("/captcha/generate")
+    test_client.get("/captcha/image")
 
     test_client.post("/signup/", data={**FORM, FIELD_NAME: "BBBBBB"})
 

@@ -1,7 +1,7 @@
 """The budget of images per address.
 
 These run on a bare Flask app, with the count replaced where it matters.
-tests/functional/test_generate.py runs the real count, in the product's
+tests/functional/test_image.py runs the real count, in the product's
 database.
 """
 
@@ -13,7 +13,6 @@ from flask import Flask, session
 
 from splent_io.splent_feature_captcha_image import throttle
 from splent_io.splent_feature_captcha_image.services import (
-    DATA_URI_PREFIX,
     SESSION_KEY,
     ImageCaptchaService,
 )
@@ -42,7 +41,7 @@ def test_an_image_within_the_budget_is_drawn_and_counted(app, counted):
     with app.test_request_context():
         image, wait = ImageCaptchaService().draw()
 
-        assert image.startswith(DATA_URI_PREFIX)
+        assert image.startswith(b"\x89PNG")
         assert wait == 0
         assert SESSION_KEY in session
     assert counted == [1]

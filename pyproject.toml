@@ -42,7 +42,7 @@ category = "security"
 tags = ["captcha", "anti-spam", "forms"]
 
 [tool.splent.contract.provides]
-routes     = ["/captcha/audio", "/captcha/generate", "/captcha/image"]
+routes     = ["/captcha/audio", "/captcha/image"]
 blueprints = ["captcha_image_bp"]
 models     = []
 commands   = []
@@ -93,11 +93,10 @@ CAPTCHA_IMAGE_MAX_AGE = 600
 # the next minor version.
 # How many images one address can have drawn in CAPTCHA_IMAGE_WINDOW_SECONDS,
 # counting the widget's first image, every "New image" and every recording.
-# Past it /captcha/generate, /captcha/image and /captcha/audio answer 429
-# and the widget says why. It is far above what a classroom or an office
-# behind one address needs, because a spent budget refuses everyone behind
-# it. 0 turns it off. Needs
-# splent_feature_auth 1.19.0 or later, which keeps the count.
+# Past it /captcha/image and /captcha/audio answer 429 and the widget says
+# why. It is far above what a classroom or an office behind one address
+# needs, because a spent budget refuses everyone behind it. 0 turns it off.
+# Needs splent_feature_auth 1.19.0 or later, which keeps the count.
 CAPTCHA_IMAGE_MAX_IMAGES = 300
 CAPTCHA_IMAGE_WINDOW_SECONDS = 600
 # What the widget offers, next to the image, to a visitor who cannot see it.

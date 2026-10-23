@@ -70,13 +70,13 @@ def test_captcha_reads_the_answer_from_the_box(app):
 
 def test_the_answer_captcha_reads_is_checked_against_the_image(app):
     service = ImageCaptchaService()
-    service.generate_captcha()
+    service.generate_image()
 
     assert service.verify(service.token_from({FIELD_NAME: ANSWER.lower()})) is True
 
 
 def test_a_form_without_the_box_is_refused(app):
     service = ImageCaptchaService()
-    service.generate_captcha()
+    service.generate_image()
 
     assert service.verify(service.token_from({"email": "ada@example.com"})) is False

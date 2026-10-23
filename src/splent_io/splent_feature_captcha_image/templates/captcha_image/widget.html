@@ -4,10 +4,10 @@
 
    The widget comes without an image, so a page view draws none, spends
    nothing of the visitor's budget of images and writes nothing.
-   assets/js/captcha_image.js fetches the first image from /captcha/generate
-   when the visitor focuses the box, and another one for each press of the
-   "New image" button, which stays hidden until then. The texts that script
-   shows are here, so they are translated with the rest.
+   assets/js/captcha_image.js points the picture at /captcha/image when the
+   visitor focuses the box, and again for each press of the "New image"
+   button, which stays hidden until then. The texts that script shows are
+   here, so they are translated with the rest.
 
    A visitor who cannot see the image presses "Listen instead" (unless the
    product set CAPTCHA_IMAGE_ALTERNATIVE to "none"), and the script fetches
@@ -16,8 +16,10 @@
    answer.
 
    Without JavaScript, what <noscript> holds stands in for the script: the
-   image served by URL (/captcha/image) and a link to the recording. A
-   browser that runs scripts skips it and never asks for either.
+   same image by URL, loaded with the page, and a link that downloads the
+   recording, so the visitor's own player replays it as often as they need
+   without asking for new digits. A browser that runs scripts skips it and
+   never asks for either.
 
    Past the visitor's budget of images (CAPTCHA_IMAGE_MAX_IMAGES) the
    picture stays hidden and the status line says why, and the box or the
@@ -26,7 +28,7 @@
      role="group"
      aria-labelledby="{{ widget_id }}-title"
      data-captcha-widget
-     data-captcha-url="{{ reload_url }}"
+     data-captcha-url="{{ image_url }}"
      {% if audio_url %}data-captcha-audio-url="{{ audio_url }}"{% endif %}
      data-captcha-loaded="{{ _('A new image is ready.') }}"
      {% if audio_url %}data-captcha-recorded="{{ _('The recording is ready. Type the digits you hear.') }}"{% endif %}
@@ -50,7 +52,7 @@
                  alt="{{ _('Image with the characters to type') }}">
             <span class="form-text small">{{ _('Reload the page for a new image.') }}</span>
             {% if audio_url %}
-            <a href="{{ audio_url }}" target="_blank" rel="noopener" class="small">{{ _('Listen to digits instead (opens in a new tab)') }}</a>
+            <a href="{{ audio_url }}" download="captcha.wav" type="audio/wav" class="small">{{ _('Download digits read out instead') }}</a>
             {% endif %}
         </noscript>
         <button type="button"

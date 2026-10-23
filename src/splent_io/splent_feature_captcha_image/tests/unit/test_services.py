@@ -1,12 +1,10 @@
 """ImageCaptchaService draws an image and checks the answer typed back.
 
-The monolith this captcha comes from tested that the image is a PNG data
-URI and that the stored answer is accepted and a wrong one refused. Its
+The monolith this captcha comes from tested that the image is a PNG (a data
+URI then) and that the stored answer is accepted and a wrong one refused. Its
 port had only a placeholder. These run on a bare Flask app: a session is all
 the service needs.
 """
-
-import base64
 
 import pytest
 from flask import Flask, session
@@ -14,7 +12,6 @@ from flask import Flask, session
 from splent_io.splent_feature_captcha_image.services import (
     ALLOWED_CHARACTERS,
     AUDIO_CHARACTERS,
-    DATA_URI_PREFIX,
     DEFAULT_MAX_AGE,
     SESSION_KEY,
     TEXT_LENGTH,
@@ -78,16 +75,14 @@ def test_two_texts_differ():
 # ── The image ───────────────────────────────────────────────────────────────
 
 
-def test_the_image_is_a_png_data_uri(request_context):
-    data_uri = ImageCaptchaService().generate_captcha()
+def test_the_image_is_a_png(request_context):
+    png = ImageCaptchaService().generate_image()
 
-    assert data_uri.startswith(DATA_URI_PREFIX)
-    png = base64.b64decode(data_uri.removeprefix(DATA_URI_PREFIX))
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_drawing_an_image_remembers_its_answer(request_context):
-    ImageCaptchaService().generate_captcha()
+    ImageCaptchaService().generate_image()
 
     assert session[SESSION_KEY]
 
@@ -95,7 +90,7 @@ def test_drawing_an_image_remembers_its_answer(request_context):
 def test_the_session_never_holds_the_answer_in_the_clear(service):
     """A product that keeps its sessions in the cookie hands them to the
     visitor, and a bot would read the answer back."""
-    service.generate_captcha()
+    service.generate_image()
 
     stored = repr(session[SESSION_KEY])
     assert ANSWER not in stored
@@ -106,27 +101,27 @@ def test_the_session_never_holds_the_answer_in_the_clear(service):
 
 
 def test_the_right_answer_is_accepted(service):
-    service.generate_captcha()
+    service.generate_image()
 
     assert service.verify(ANSWER) is True
 
 
 @pytest.mark.parametrize("typed", ["xk7q2m", "Xk7Q2m", "  XK7Q2M  "])
 def test_capitals_and_surrounding_spaces_do_not_matter(service, typed):
-    service.generate_captcha()
+    service.generate_image()
 
     assert service.verify(typed) is True
 
 
 def test_a_wrong_answer_is_refused(service):
-    service.generate_captcha()
+    service.generate_image()
 
     assert service.verify("ABCDEF") is False
 
 
 @pytest.mark.parametrize("typed", [None, "", "   "])
 def test_an_empty_answer_is_refused(service, typed):
-    service.generate_captcha()
+    service.generate_image()
 
     assert service.verify(typed) is False
 
@@ -136,7 +131,7 @@ def test_without_an_image_nothing_is_accepted(service):
 
 
 def test_a_right_answer_works_once(service):
-    service.generate_captcha()
+    service.generate_image()
     service.verify(ANSWER)
 
     assert service.verify(ANSWER) is False
@@ -144,7 +139,7 @@ def test_a_right_answer_works_once(service):
 
 def test_a_wrong_guess_spends_the_image(service):
     """One attempt per image: a bot cannot keep guessing against it."""
-    service.generate_captcha()
+    service.generate_image()
     service.verify("ABCDEF")
 
     assert service.verify(ANSWER) is False
@@ -158,8 +153,8 @@ def test_a_new_image_replaces_the_answer_of_the_last_one(request_context, monkey
         lambda self, length=TEXT_LENGTH: next(texts),
     )
     service = ImageCaptchaService()
-    service.generate_captcha()
-    service.generate_captcha()
+    service.generate_image()
+    service.generate_image()
 
     assert service.verify("AAAAAA") is False
 
@@ -172,15 +167,15 @@ def test_the_last_image_drawn_is_the_one_answered(request_context, monkeypatch):
         lambda self, length=TEXT_LENGTH: next(texts),
     )
     service = ImageCaptchaService()
-    service.generate_captcha()
-    service.generate_captcha()
+    service.generate_image()
+    service.generate_image()
 
     assert service.verify("BBBBBB") is True
 
 
 def test_an_image_older_than_the_limit_is_refused(service, app):
     app.config["CAPTCHA_IMAGE_MAX_AGE"] = 60
-    service.generate_captcha()
+    service.generate_image()
     session[SESSION_KEY]["issued"] -= 61
 
     assert service.verify(ANSWER) is False
@@ -188,7 +183,7 @@ def test_an_image_older_than_the_limit_is_refused(service, app):
 
 def test_an_image_within_the_limit_is_accepted(service, app):
     app.config["CAPTCHA_IMAGE_MAX_AGE"] = 60
-    service.generate_captcha()
+    service.generate_image()
     session[SESSION_KEY]["issued"] -= 59
 
     assert service.verify(ANSWER) is True
@@ -201,7 +196,7 @@ def test_the_limit_defaults_to_ten_minutes(service):
 def test_an_answer_signed_with_another_key_is_refused(service, app):
     """The stored digest is keyed with SECRET_KEY, so a session forged
     without it never matches."""
-    service.generate_captcha()
+    service.generate_image()
     app.secret_key = "another secret"
 
     assert service.verify(ANSWER) is False
@@ -269,7 +264,7 @@ def test_the_recording_replaces_the_answer_of_the_image(service, monkeypatch):
         "generate_audio_text",
         lambda self, length=TEXT_LENGTH: "482913",
     )
-    service.generate_captcha()
+    service.generate_image()
     service.generate_audio()
 
     assert service.verify(ANSWER) is False

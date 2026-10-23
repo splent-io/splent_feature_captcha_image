@@ -1,4 +1,3 @@
-import base64
 import hashlib
 import hmac
 import secrets
@@ -23,7 +22,6 @@ SESSION_KEY = "captcha_image"
 # in one of the forms it protects, and it is also how long a solved image
 # can be replayed with an old session cookie.
 DEFAULT_MAX_AGE = 600
-DATA_URI_PREFIX = "data:image/png;base64,"
 # What the widget offers, next to the image, to a visitor who cannot see it
 # (CAPTCHA_IMAGE_ALTERNATIVE). "audio" reads a few digits out, which are
 # typed in the same box, and "none" offers nothing.
@@ -62,8 +60,8 @@ class ImageCaptchaService(CaptchaService):
 
     def generate_image(self) -> bytes:
         """Draw a new image, remember its answer, and return it as PNG
-        bytes. The image or the audio drawn before it can no longer be
-        answered."""
+        bytes, which /captcha/image serves. The image or the recording drawn
+        before it can no longer be answered."""
         # Imported here: the CLI container loads the app without this
         # feature's dependencies installed.
         from captcha.image import ImageCaptcha
@@ -73,12 +71,6 @@ class ImageCaptchaService(CaptchaService):
         buffered = BytesIO()
         ImageCaptcha().generate_image(text).save(buffered, format="PNG")
         return buffered.getvalue()
-
-    def generate_captcha(self) -> str:
-        """Draw a new image, remember its answer, and return it as a PNG
-        data URI, which the widget's script puts in its picture."""
-        encoded = base64.b64encode(self.generate_image()).decode("ascii")
-        return f"{DATA_URI_PREFIX}{encoded}"
 
     def generate_audio(self) -> bytes:
         """Read a few new digits out, remember them as the answer, and
@@ -93,8 +85,8 @@ class ImageCaptchaService(CaptchaService):
     def draw(self, make=None) -> tuple[str | bytes | None, int]:
         """A new challenge for this visitor, within their address's budget.
 
-        ``make`` draws it: ``generate_captcha`` (the default, a data URI),
-        ``generate_image`` or ``generate_audio``. ``(what it drew, 0)`` when
+        ``make`` draws it: ``generate_image`` (the default, PNG bytes) or
+        ``generate_audio`` (WAV bytes). ``(what it drew, 0)`` when
         it was drawn, and ``(None, seconds to wait)`` once the address has
         had CAPTCHA_IMAGE_MAX_IMAGES images and recordings in the window. A
         refused draw leaves the session as it was, so what is already on the
@@ -104,7 +96,7 @@ class ImageCaptchaService(CaptchaService):
         if wait:
             return None, wait
         throttle.record()
-        return (make or self.generate_captcha)(), 0
+        return (make or self.generate_image)(), 0
 
     def alternative(self) -> str:
         """What the widget offers to a visitor who cannot see the image
@@ -120,14 +112,14 @@ class ImageCaptchaService(CaptchaService):
         the product's database (the address's budget) and a write to the
         session, and a page with a form is viewed far more often than the
         form is filled in, by crawlers too. So the script the layout loads
-        (assets/js/captcha_image.js) fetches the first image from
-        /captcha/generate when the visitor focuses the box, and a page view
-        draws nothing and writes nothing.
+        (assets/js/captcha_image.js) points the picture at /captcha/image
+        when the visitor focuses the box, and a page view draws nothing and
+        writes nothing.
 
-        Without JavaScript the picture is an image served by URL,
-        /captcha/image, that only a browser without scripts loads, and the
-        recording a link to /captcha/audio. A browser that runs scripts
-        never asks for either, since it skips what <noscript> holds.
+        Without JavaScript <noscript> holds the same image by URL, which
+        loads with the page, and a link that downloads the recording from
+        /captcha/audio. A browser that runs scripts skips what <noscript>
+        holds and never asks for either.
 
         One widget per page: each image or recording drawn replaces the
         answer of the one before it.
@@ -139,7 +131,6 @@ class ImageCaptchaService(CaptchaService):
                 field_name=FIELD_NAME,
                 length=TEXT_LENGTH,
                 widget_id=f"captcha-image-{secrets.token_hex(4)}",
-                reload_url=url_for("captcha_image.generate_captcha"),
                 image_url=url_for("captcha_image.image"),
                 audio_url=url_for("captcha_image.audio") if audio else None,
             )

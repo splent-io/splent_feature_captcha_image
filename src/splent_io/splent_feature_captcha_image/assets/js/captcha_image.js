@@ -3,18 +3,19 @@
 // The widget comes without an image: drawing one spends one of the
 // address's budget of images and writes to the product's database and the
 // session, and a page view (a crawler's, a visitor who never fills in the
-// form) must cost neither. This script fetches the first image from
-// /captcha/generate when the visitor focuses the answer box, and another
-// one each time they press "New image". "Listen instead" fetches a few
-// digits read out from /captcha/audio, for a visitor who cannot see the
-// image, and plays them. Whatever was drawn last, an image or a recording,
-// is the one to answer. The layout loads it on every page and it does
-// nothing where no widget is drawn. Loading it twice is harmless: a widget
-// already wired is left alone.
+// form) must cost neither. This script loads the first image from
+// /captcha/image, by URL like any other image, when the visitor focuses
+// the answer box, and another one each time they press "New image".
+// "Listen instead" fetches a few digits read out from /captcha/audio, for
+// a visitor who cannot see the image, and plays them. Whatever was drawn
+// last, an image or a recording, is the one to answer. The layout loads it
+// on every page and it does nothing where no widget is drawn. Loading it
+// twice is harmless: a widget already wired is left alone.
 (function () {
   "use strict";
 
-  var PNG_DATA_URI = "data:image/png;base64,";
+  // The attributes a new picture takes over from the one it replaces.
+  var PICTURE = ["id", "class", "width", "height", "alt"];
 
   function part(widget, name) {
     return widget.querySelector("[data-captcha-" + name + "]");
@@ -58,6 +59,37 @@
     return widget.getAttribute("data-captcha-state") || "";
   }
 
+  // Every request draws a new image and forgets the previous answer, so
+  // each one asks for an address of its own: one the browser has seen
+  // could come back from its memory, an image nobody can answer any more.
+  function fresh(url) {
+    var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    return url + (url.indexOf("?") === -1 ? "?" : "&") + "n=" + nonce;
+  }
+
+  // An image that does not arrive says nothing of why. A HEAD request asks
+  // the same address, which draws nothing for it, whether the address has
+  // had its budget of images (429). The image on the page, if there is one,
+  // can still be answered either way.
+  function explain(widget, url) {
+    var failed = function () {
+      say(widget, "data-captcha-failed");
+    };
+    if (!window.fetch) {
+      failed();
+      return;
+    }
+    fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" })
+      .then(function (response) {
+        if (response.status === 429) {
+          say(widget, "data-captcha-limited");
+        } else {
+          failed();
+        }
+      })
+      .catch(failed);
+  }
+
   function load(widget, replacing) {
     var url = widget.getAttribute("data-captcha-url");
     var image = part(widget, "image");
@@ -66,52 +98,39 @@
     }
     var before = state(widget);
     widget.setAttribute("data-captcha-state", "loading");
-    // Every call draws a new image and forgets the previous answer, so a
-    // cached response would be an image nobody can answer any more.
-    fetch(url, { cache: "no-store", credentials: "same-origin" })
-      .then(function (response) {
-        if (response.status === 429) {
-          // The address has had its budget of images for now. The image
-          // on the page, if there is one, can still be answered.
-          say(widget, "data-captcha-limited");
-          return null;
+    // The new image loads in a picture of its own and takes the place of
+    // the one on the page once it has arrived, so one that fails leaves the
+    // page as it was.
+    var next = new Image();
+    next.onload = function () {
+      PICTURE.forEach(function (name) {
+        if (image.hasAttribute(name)) {
+          next.setAttribute(name, image.getAttribute(name));
         }
-        if (!response.ok) {
-          throw new Error("captcha: " + response.status);
-        }
-        return response.text();
-      })
-      .then(function (dataUri) {
-        if (dataUri === null) {
-          widget.setAttribute("data-captcha-state", before);
-          return;
-        }
-        if (dataUri.indexOf(PNG_DATA_URI) !== 0) {
-          throw new Error("captcha: not an image");
-        }
-        image.src = dataUri;
-        image.hidden = false;
-        var hint = part(widget, "hint");
-        if (hint) {
-          hint.hidden = true;
-        }
-        // The recording, if there was one, can no longer be answered.
-        stopAudio(widget);
-        // A new image is a new question. The first one leaves alone what
-        // the visitor may have started typing while it arrived.
-        if (replacing) {
-          clearAnswer(widget);
-        }
-        widget.setAttribute("data-captcha-state", "ready");
-        say(widget, "data-captcha-loaded");
-      })
-      .catch(function () {
-        widget.setAttribute("data-captcha-state", before);
-        say(widget, "data-captcha-failed");
-      })
-      .then(function () {
-        revealButton(widget);
       });
+      next.setAttribute("data-captcha-image", "");
+      image.parentNode.replaceChild(next, image);
+      var hint = part(widget, "hint");
+      if (hint) {
+        hint.hidden = true;
+      }
+      // The recording, if there was one, can no longer be answered.
+      stopAudio(widget);
+      // A new image is a new question. The first one leaves alone what
+      // the visitor may have started typing while it arrived.
+      if (replacing) {
+        clearAnswer(widget);
+      }
+      widget.setAttribute("data-captcha-state", "ready");
+      say(widget, "data-captcha-loaded");
+      revealButton(widget);
+    };
+    next.onerror = function () {
+      widget.setAttribute("data-captcha-state", before);
+      explain(widget, url);
+      revealButton(widget);
+    };
+    next.src = fresh(url);
   }
 
   // A few digits read out, for a visitor who cannot see the image. The
