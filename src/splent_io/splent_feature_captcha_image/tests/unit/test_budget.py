@@ -5,9 +5,6 @@ tests/functional/test_image.py runs the real count, in the product's
 database.
 """
 
-import logging
-import types
-
 import pytest
 from flask import Flask, session
 
@@ -73,32 +70,6 @@ def test_past_the_budget_the_image_on_the_page_can_still_be_answered(
         assert ImageCaptchaService().verify("XK7Q2M") is True
 
 
-# ── Without auth's SharedThrottle ───────────────────────────────────────────
-
-
-@pytest.mark.parametrize(
-    "auth_throttle",
-    [
-        pytest.param(ImportError("no module"), id="auth-absent-or-older"),
-        pytest.param(types.SimpleNamespace(), id="module-without-the-class"),
-    ],
-)
-def test_without_auths_shared_throttle_images_are_drawn_unbudgeted(
-    monkeypatch, caplog, auth_throttle
-):
-    def import_module(name):
-        if isinstance(auth_throttle, Exception):
-            raise auth_throttle
-        return auth_throttle
-
-    monkeypatch.setattr(throttle.importlib, "import_module", import_module)
-
-    with caplog.at_level(logging.WARNING):
-        assert throttle._build() is None
-
-    assert "1.19.0" in caplog.text
-
-
 def test_without_a_budget_nothing_is_refused(app, monkeypatch):
     monkeypatch.setattr(throttle, "_shared_throttle", lambda: None)
 
@@ -108,16 +79,15 @@ def test_without_a_budget_nothing_is_refused(app, monkeypatch):
         assert throttle.retry_after() == 0
 
 
-def test_the_budget_is_auths_shared_throttle_in_its_own_namespace():
-    shared = throttle._build()
+def test_the_budget_is_the_frameworks_shared_throttle_in_its_own_namespace():
+    shared = throttle._shared_throttle()
 
     assert type(shared).__name__ == "SharedThrottle"
     assert shared.namespace == throttle.NAMESPACE == "captcha_image.images"
 
 
 def test_the_budget_is_read_from_the_app(app, monkeypatch):
-    shared = throttle._build()
-    monkeypatch.setattr(throttle, "_shared_throttle", lambda: shared)
+    shared = throttle._shared_throttle()
     app.config.update(CAPTCHA_IMAGE_MAX_IMAGES=7, CAPTCHA_IMAGE_WINDOW_SECONDS=90)
 
     with app.app_context():

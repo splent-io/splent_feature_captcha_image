@@ -12,6 +12,7 @@ license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
     "captcha==0.7.1",
+    "splent_framework>=1.30.0",
 ]
 
 [tool.setuptools]
@@ -44,7 +45,6 @@ docker     = []
 
 [tool.splent.contract.requires]
 features = ["captcha"]
-features_optional = ["auth"]
 env_vars = ["CAPTCHA_IMAGE_ALTERNATIVE", "CAPTCHA_IMAGE_MAX_AGE", "CAPTCHA_IMAGE_MAX_IMAGES", "CAPTCHA_IMAGE_WINDOW_SECONDS"]
 signals  = []
 
@@ -72,7 +72,6 @@ CAPTCHA_IMAGE_MAX_AGE = 600
 # Past it /captcha/image and /captcha/audio answer 429 and the widget says
 # why. It is far above what a classroom or an office behind one address
 # needs, because a spent budget refuses everyone behind it. 0 turns it off.
-# Needs splent_feature_auth 1.19.0 or later, which keeps the count.
 CAPTCHA_IMAGE_MAX_IMAGES = 300
 CAPTCHA_IMAGE_WINDOW_SECONDS = 600
 # What the widget offers, next to the image, to a visitor who cannot see it.
