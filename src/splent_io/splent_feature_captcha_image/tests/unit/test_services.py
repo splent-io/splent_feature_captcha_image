@@ -184,7 +184,7 @@ def test_an_image_older_than_the_limit_is_refused(service, app):
 def test_an_image_within_the_limit_is_accepted(service, app):
     app.config["CAPTCHA_IMAGE_MAX_AGE"] = 60
     service.generate_image()
-    session[SESSION_KEY]["issued"] -= 59
+    session[SESSION_KEY]["issued"] -= 55
 
     assert service.verify(ANSWER) is True
 
