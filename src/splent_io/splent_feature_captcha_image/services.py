@@ -92,10 +92,9 @@ class ImageCaptchaService(CaptchaService):
         refused draw leaves the session as it was, so what is already on the
         page can still be answered.
         """
-        wait = throttle.retry_after()
+        wait = throttle.take()
         if wait:
             return None, wait
-        throttle.record()
         return (make or self.generate_image)(), 0
 
     def alternative(self) -> str:

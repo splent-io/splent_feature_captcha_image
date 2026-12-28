@@ -64,8 +64,10 @@ def retry_after() -> int:
     return throttle.retry_after(client_ip())
 
 
-def record() -> None:
-    """Count one image drawn for this visitor's address."""
+def take() -> int:
+    """Count one image for this visitor's address and answer 0, or the
+    seconds to wait when it has had its budget."""
     throttle = _budget()
-    if throttle is not None:
-        throttle.record(client_ip())
+    if throttle is None:
+        return 0
+    return throttle.take(client_ip())

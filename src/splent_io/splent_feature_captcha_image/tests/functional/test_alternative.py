@@ -135,8 +135,7 @@ def test_a_new_image_replaces_the_answer_of_the_recording(test_client):
 
 def test_the_recording_spends_the_budget_of_images(test_client, budget, monkeypatch):
     counted = []
-    monkeypatch.setattr(throttle, "record", lambda: counted.append(1))
-    monkeypatch.setattr(throttle, "retry_after", lambda: 0)
+    monkeypatch.setattr(throttle, "take", lambda: counted.append(1) or 0)
 
     test_client.get("/captcha/audio")
 
@@ -305,3 +304,17 @@ def test_the_last_thing_drawn_is_the_one_answered(
     )
 
     assert (_account(test_client, email) is not None) is opens
+
+
+def test_images_asked_for_at_once_do_not_pass_the_budget(
+    test_client, budget, monkeypatch
+):
+    """Every request saw room before any of them counted."""
+    from splent_framework.ratelimit import SharedThrottle
+
+    budget(2)
+    monkeypatch.setattr(SharedThrottle, "retry_after", lambda *a, **kw: 0)
+
+    answers = [test_client.get("/captcha/image").status_code for _ in range(4)]
+
+    assert answers == [200, 200, 429, 429]

@@ -64,7 +64,7 @@ def counted(monkeypatch):
     """Every read and write of the budget, which lives in the database."""
     calls = []
     monkeypatch.setattr(throttle, "retry_after", lambda: calls.append("read") or 0)
-    monkeypatch.setattr(throttle, "record", lambda: calls.append("write"))
+    monkeypatch.setattr(throttle, "take", lambda: calls.append("write") or 0)
     return calls
 
 

@@ -201,7 +201,7 @@ def test_the_default_budget_is_far_above_a_sign_up(test_client):
 
 def test_head_draws_nothing_and_spends_nothing(test_client, monkeypatch):
     counted = []
-    monkeypatch.setattr(throttle, "record", lambda: counted.append(1))
+    monkeypatch.setattr(throttle, "take", lambda: counted.append(1) or 0)
     test_client.get("/captcha/image")
     before = _stored_challenge(test_client)
 

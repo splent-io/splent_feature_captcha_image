@@ -26,8 +26,7 @@ def app():
 def counted(monkeypatch):
     """The count, kept in a list instead of auth's table."""
     drawn = []
-    monkeypatch.setattr(throttle, "record", lambda: drawn.append(1))
-    monkeypatch.setattr(throttle, "retry_after", lambda: 0)
+    monkeypatch.setattr(throttle, "take", lambda: drawn.append(1) or 0)
     return drawn
 
 
@@ -45,7 +44,7 @@ def test_an_image_within_the_budget_is_drawn_and_counted(app, counted):
 
 
 def test_past_the_budget_no_image_is_drawn(app, monkeypatch, counted):
-    monkeypatch.setattr(throttle, "retry_after", lambda: 42)
+    monkeypatch.setattr(throttle, "take", lambda: 42)
 
     with app.test_request_context():
         image, wait = ImageCaptchaService().draw()
@@ -64,7 +63,7 @@ def test_past_the_budget_the_image_on_the_page_can_still_be_answered(
     )
     with app.test_request_context():
         ImageCaptchaService().draw()
-        monkeypatch.setattr(throttle, "retry_after", lambda: 42)
+        monkeypatch.setattr(throttle, "take", lambda: 42)
         ImageCaptchaService().draw()
 
         assert ImageCaptchaService().verify("XK7Q2M") is True
@@ -74,7 +73,7 @@ def test_without_a_budget_nothing_is_refused(app, monkeypatch):
     monkeypatch.setattr(throttle, "_shared_throttle", lambda: None)
 
     with app.test_request_context():
-        throttle.record()
+        assert throttle.take() == 0
 
         assert throttle.retry_after() == 0
 
