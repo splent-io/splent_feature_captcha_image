@@ -3,9 +3,11 @@ from flask_babel import gettext as _
 
 from splent_io.splent_feature_captcha_image import captcha_image_bp, throttle
 from splent_io.splent_feature_captcha_image.services import ImageCaptchaService
+from splent_framework.front import guarded_form
 
 
 @captcha_image_bp.route("/captcha/image", methods=["GET"])
+@guarded_form
 def image():
     """A new image, as the PNG itself, served by URL like any other image.
 
@@ -33,6 +35,7 @@ def image():
 
 
 @captcha_image_bp.route("/captcha/audio", methods=["GET"])
+@guarded_form
 def audio():
     """A few digits read out, as a WAV, for a visitor who cannot see the
     image. They are typed in the same box, and they replace the answer of
