@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_captcha_image"
-version = "0.3.3"
+version = "0.4.0"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -54,6 +54,9 @@ templates = ["captcha_image/widget.html"]
 models    = []
 hooks     = ["layout.scripts"]
 routes    = true
+
+[tool.splent.contract.front]
+guarded_form = ["/captcha/audio", "/captcha/image"]
 
 [tool.splent.config]
 # How long, in seconds, an image can be answered after it was drawn. A form
