@@ -4,11 +4,16 @@ import secrets
 import time
 from io import BytesIO
 
-from flask import current_app, render_template, session, url_for
+from flask import current_app
 from markupsafe import Markup
 
 from splent_io.splent_feature_captcha import CaptchaService
 from splent_io.splent_feature_captcha_image import throttle
+from splent_io.splent_feature_captcha_image.web import (
+    draw_widget,
+    keep_in_session,
+    take_from_session,
+)
 
 # Visually unambiguous alphabet: no O/0, I/1 lookalikes.
 ALLOWED_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -123,17 +128,7 @@ class ImageCaptchaService(CaptchaService):
         One widget per page: each image or recording drawn replaces the
         answer of the one before it.
         """
-        audio = self.alternative() == "audio"
-        return Markup(
-            render_template(
-                "captcha_image/widget.html",
-                field_name=FIELD_NAME,
-                length=TEXT_LENGTH,
-                widget_id=f"captcha-image-{secrets.token_hex(4)}",
-                image_url=url_for("captcha_image.image"),
-                audio_url=url_for("captcha_image.audio") if audio else None,
-            )
-        )
+        return draw_widget(FIELD_NAME, TEXT_LENGTH, audio=self.alternative() == "audio")
 
     def script_tag(self):
         # The layout's scripts slot loads the script on every page (see
@@ -151,7 +146,7 @@ class ImageCaptchaService(CaptchaService):
         solved one can be replayed by a client that resends an old session
         cookie.
         """
-        challenge = session.pop(SESSION_KEY, None)
+        challenge = take_from_session(SESSION_KEY)
         if not isinstance(challenge, dict):
             return False
         answer = (token or "").strip().upper()
@@ -170,10 +165,10 @@ class ImageCaptchaService(CaptchaService):
 
     def _remember(self, text: str) -> None:
         """Keep the answer of what was just drawn, and forget the last."""
-        session[SESSION_KEY] = {
-            "digest": self._digest(text),
-            "issued": int(time.time()),
-        }
+        keep_in_session(
+            SESSION_KEY,
+            {"digest": self._digest(text), "issued": int(time.time())},
+        )
 
     def max_age(self) -> int:
         return current_app.config.get("CAPTCHA_IMAGE_MAX_AGE", DEFAULT_MAX_AGE)
